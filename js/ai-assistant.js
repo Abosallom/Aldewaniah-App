@@ -26,14 +26,33 @@
     }
   });
 
+  /* ── THE ASSISTANT MARK ────────────────────────────────────────────────
+     A pointed Dewaniah arch drawn as a speech bubble, with an AI spark
+     inside it. The button used to show `assets/icon-192.png` — the app's
+     own icon — so it read as "the app", not as "ask me something". The
+     tail sits bottom-LEFT because the app is Arabic-first and the button
+     is pinned left.
+
+     Inline SVG rather than a PNG: it stays sharp at 56px on the button and
+     at 34px in the panel header, it costs no extra request, and it takes
+     its colour from `currentColor` so the whitelabel build can repaint it
+     by setting one CSS property instead of shipping a second file. */
+  const MARK =
+    '<svg class="ai-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+      '<path class="ai-mark-arch" d="M12 2.8C8.3 3.8 5.2 6.9 5.2 10.9V14.6c0 1.4.9 2.3 2.3 2.3h2.4' +
+        'l-1 3.9 4.5-3.9h3.1c1.4 0 2.3-.9 2.3-2.3v-3.7c0-4-3.1-7.1-6.8-8.1z"/>' +
+      '<path class="ai-mark-spark" d="M12 6.2c.45 2.65 1.25 3.45 3.9 3.9-2.65.45-3.45 1.25-3.9 3.9' +
+        '-.45-2.65-1.25-3.45-3.9-3.9 2.65-.45 3.45-1.25 3.9-3.9z"/>' +
+    '</svg>';
+
   let fab = null, history = [];
 
   function isMember() { return !!(window.Auth && Auth.isMember && Auth.isMember()); }
 
   function ensureFab() {
     if (!fab) {
-      fab = UI.el('button', { class: 'ai-fab', 'aria-label': 'AI', title: 'مساعد الديوانية', onclick: openPanel,
-        html: '<img src="assets/icon-192.png" alt="">' });
+      fab = UI.el('button', { class: 'ai-fab', 'aria-label': I18n.t('ai_title'), title: 'مساعد الديوانية', onclick: openPanel,
+        html: MARK });
       document.body.appendChild(fab);
     }
     // Hide on the Chat tab (group AND private sub-routes like #chat/priv/...)
@@ -53,9 +72,14 @@
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
 
     const header = UI.el('div', { class: 'ai-head' }, [
-      UI.el('div', null, [
-        UI.el('div', { class: 'ai-h-title' }, I18n.t('ai_title')),
-        UI.el('div', { class: 'ai-h-sub' }, I18n.t('ai_sub'))
+      // The mark rides beside the name so the panel and the button are
+      // recognisably the same thing once the panel covers the button.
+      UI.el('div', { class: 'ai-h-id' }, [
+        UI.el('span', { class: 'ai-h-mark', html: MARK }),
+        UI.el('div', null, [
+          UI.el('div', { class: 'ai-h-title' }, I18n.t('ai_title')),
+          UI.el('div', { class: 'ai-h-sub' }, I18n.t('ai_sub'))
+        ])
       ]),
       UI.el('button', { class: 'ai-close', onclick: close, 'aria-label': 'close' }, '×')
     ]);
