@@ -12,7 +12,7 @@ Theme (aldewaniah.com): cream #F5F0E6, navy #1A2744, maroon #722F37, gold #C2A05
 ## Current state (2026-12-30)
 
 - **App Store: version 1.2 is LIVE** (since 2026-07-16). Bundle `com.aldewaniah.app`, App ID 6785237885, Team 84U5WFJU67 (individual acct, Apple ID abosallom911@gmail.com). It requires iOS 26.5 (an Xcode default nobody chose), so older iPhones can't install it.
-- **Version 1.3 (build 3) is prepared in code, NOT released:** minimum iOS 17, push notifications (`PushService.swift`), admin check-in log (`AttendanceLog.swift`), pause screen, live approval, home-server support, 6 AM check-in rollover fix, Arabic alignment fixes.
+- **Version 1.3 (build 4) was uploaded for TestFlight on 2026-12-30, NOT released on the App Store** (a build 3 already existed there): minimum iOS 17, push notifications (`PushService.swift`), admin check-in log (`AttendanceLog.swift`), pause screen, live approval, home-server support, 6 AM check-in rollover fix, Arabic alignment fixes.
 - **Push needs the `aldewaniah-push` Cloudflare Worker, which is not deployed** (404 as of 2026-12-30). Steps: `SETUP-PUSH.md`. Until then sends fail silently.
 - `deploy.yml` publishes ONLY the listed site files; a new top-level web file must be added to its copy list.
 - The repo is PUBLIC: never write passwords or test codes in any file. Reviewer login is reviewer@aldewaniah.com; its password lives in App Store Connect → App Review.
