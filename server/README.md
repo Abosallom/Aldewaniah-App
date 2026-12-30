@@ -28,9 +28,17 @@ user's home folder (`aldewaniah.db`, `media/`, `backups/`, `service-account.json
    Settings → Authorized domains, and to the API key's allowed websites in Google Cloud.
 
 ## Going live
-Only after the iPhone app that uses this server is on the App Store. Then: pause the app (admin → maintenance),
-stop the server, `node server/import.js --replace`, start it, copy the photos again, and point
-`app.aldewaniah.com` to the tunnel. Never use `--replace` after going live (it does save a backup first).
+Only after iPhone version 1.3 (the first that knows this server) is on the App Store and members have updated;
+older versions stop working at step 2. Best done in the morning, when the diwaniya is quiet.
+1. Admin → pause the app. Members see the pause page.
+2. Freeze the old database so nothing is written there by mistake: Firebase console → Firestore → Rules, publish
+   `rules_version = '2'; service cloud.firestore { match /databases/{db}/documents { match /{any=**} { allow read, write: if false; } } }`
+3. Stop the server, run `node server/import.js --replace`, start it, and copy the photos again (step 6 above).
+4. In Cloudflare, point `app.aldewaniah.com` to the tunnel. The website and the iPhone app follow on their own.
+5. Check it as admin, then un-pause. Members close and reopen the app once.
+
+**To go back:** publish `../firestore.rules` again and point the domain back to GitHub Pages. Anything written
+on the PC in between stays on the PC. Never use `--replace` after going live (it does save a backup first).
 
 ## Backups
 A copy of the database is saved daily in `backups/` (last 14 kept). It is on the same PC, so also sync
@@ -40,6 +48,9 @@ A copy of the database is saved daily in `backups/` (last 14 kept). It is on the
 `{ "port": 8787, "aiModel": "gemma4:12b", "site": "https://app.aldewaniah.com", "keepBackups": 14 }`
 
 ## Tests
-`node --test --test-force-exit server/test/*.test.js`
+- Server and website connector: `node --test --test-force-exit server/test/*.test.js`
+- iPhone app: run `node server/test/native-host.js`; it prints an address and login tokens for made-up members. Then
+  `xcodebuild test` with `TEST_RUNNER_HOME_SERVER=<base>` and `TEST_RUNNER_HOME_TOKEN=<sara>`, plus `TEST_RUNNER_HOME_ADMIN=<admin>`
+  and `TEST_RUNNER_HOME_NEW=<new>` for the walkthrough. Without them the same command tests the Google side.
 
 `rules.js` and `../firestore.rules` hold the same policy; until Firebase is retired, change both.

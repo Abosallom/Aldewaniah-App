@@ -5,7 +5,6 @@
 import Foundation
 import Combine
 import CoreLocation
-import FirebaseFirestore
 
 struct AdminMember: Identifiable {
     var id: String { phone }

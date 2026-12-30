@@ -7,8 +7,6 @@
 
 import Foundation
 import Combine
-import FirebaseAuth
-import FirebaseFirestore
 import UIKit
 
 struct DMThread: Identifiable {
@@ -48,7 +46,6 @@ final class DMService: ObservableObject {
     @Published var otherName = "—"
     @Published var sending = false
 
-    static let worker = "https://aldewaniah-media.mulhaqdb.workers.dev"
     private let db = Firestore.firestore()
     private var listList: ListenerRegistration?
     private var listThread: ListenerRegistration?
@@ -210,39 +207,16 @@ final class DMService: ObservableObject {
 
     // MARK: Media signing / upload (shared Worker)
 
-    private func token() async -> String? {
-        await withCheckedContinuation { c in
-            guard let u = Auth.auth().currentUser else { return c.resume(returning: nil) }
-            u.getIDToken { t, _ in c.resume(returning: t) }
-        }
-    }
-
     private func sign(_ keys: [String]) async {
         let need = keys.filter { signed[$0] == nil }
-        guard !need.isEmpty, let tk = await token(),
-              let url = URL(string: "\(Self.worker)/sign") else { return }
-        var req = URLRequest(url: url); req.httpMethod = "POST"
-        req.setValue("Bearer \(tk)", forHTTPHeaderField: "Authorization")
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = try? JSONSerialization.data(withJSONObject: ["keys": Array(Set(need))])
-        guard let (data, resp) = try? await URLSession.shared.data(for: req),
-              (resp as? HTTPURLResponse)?.statusCode == 200,
-              let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let urls = j["urls"] as? [String: String] else { return }
+        guard !need.isEmpty,
+              let urls = await Backend.call(.media, "/sign", json: ["keys": Array(Set(need))])?["urls"] as? [String: String] else { return }
         for (k, v) in urls { if let u = URL(string: v) { signed[k] = u } }
     }
 
     private func uploadBlob(_ data: Data) async -> String? {
-        guard let tk = await token(), let url = URL(string: "\(Self.worker)/upload?dir=chat") else { return nil }
-        var req = URLRequest(url: url); req.httpMethod = "POST"
-        req.setValue("Bearer \(tk)", forHTTPHeaderField: "Authorization")
-        req.setValue("image/jpeg", forHTTPHeaderField: "X-File-Type")
-        req.setValue("dm.jpg", forHTTPHeaderField: "X-File-Name")
-        guard let (rd, resp) = try? await URLSession.shared.upload(for: req, from: data),
-              (resp as? HTTPURLResponse)?.statusCode == 200,
-              let j = try? JSONSerialization.jsonObject(with: rd) as? [String: Any],
-              let key = j["key"] as? String else { return nil }
-        return key
+        await Backend.call(.media, "/upload?dir=chat", file: data,
+                           headers: ["X-File-Type": "image/jpeg", "X-File-Name": "dm.jpg"])?["key"] as? String
     }
 
 }

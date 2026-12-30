@@ -1,5 +1,5 @@
 /* Aldewaniah App — service worker (offline shell cache) */
-const CACHE = 'aldewaniah-v96';
+const CACHE = 'aldewaniah-v97';
 const ASSETS = [
   './',
   './index.html',

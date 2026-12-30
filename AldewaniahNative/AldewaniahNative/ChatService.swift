@@ -2,15 +2,12 @@
 //  Native group chat backed by the same Firestore `messages` collection the web
 //  app uses, so history and new messages are shared across web + native.
 //  Message: { text, name, uid, at, imageKey?, audioKey?, videoKey?, image?, dur? }
-//  Media lives in Cloudflare R2; the Worker mints short-lived signed URLs (/sign)
-//  and accepts uploads (/upload). Both are authorized with the Firebase ID token.
+//  Media: short-lived signed URLs (/sign) and uploads (/upload) through Backend.call.
 
 import Foundation
 import Combine
 import SwiftUI
 import AVFoundation
-import FirebaseAuth
-import FirebaseFirestore
 import UIKit
 
 struct ChatMessage: Identifiable, Equatable {
@@ -36,7 +33,6 @@ final class ChatService: ObservableObject {
     @Published var loaded = false
     @Published var sending = false
 
-    static let worker = "https://aldewaniah-media.mulhaqdb.workers.dev"
     private let db = Firestore.firestore()
     private var listener: ListenerRegistration?
 
@@ -82,25 +78,9 @@ final class ChatService: ObservableObject {
 
     private func signVisible() async {
         let need = messages.flatMap { $0.mediaKeys }.filter { signed[$0] == nil }
-        guard !need.isEmpty, let token = await token() else { return }
-        guard let url = URL(string: "\(Self.worker)/sign") else { return }
-        var req = URLRequest(url: url)
-        req.httpMethod = "POST"
-        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = try? JSONSerialization.data(withJSONObject: ["keys": Array(Set(need))])
-        guard let (data, resp) = try? await URLSession.shared.data(for: req),
-              (resp as? HTTPURLResponse)?.statusCode == 200,
-              let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let urls = j["urls"] as? [String: String] else { return }
+        guard !need.isEmpty,
+              let urls = await Backend.call(.media, "/sign", json: ["keys": Array(Set(need))])?["urls"] as? [String: String] else { return }
         for (k, v) in urls { if let u = URL(string: v) { signed[k] = u } }
-    }
-
-    private func token() async -> String? {
-        await withCheckedContinuation { cont in
-            guard let u = Auth.auth().currentUser else { return cont.resume(returning: nil) }
-            u.getIDToken { t, _ in cont.resume(returning: t) }
-        }
     }
 
     // MARK: - Send
@@ -143,18 +123,8 @@ final class ChatService: ObservableObject {
 
     /// Upload a blob to the media Worker (chat dir) and return its R2 key.
     private func uploadBlob(_ data: Data, mime: String, filename: String) async -> String? {
-        guard let token = await token(),
-              let url = URL(string: "\(Self.worker)/upload?dir=chat") else { return nil }
-        var req = URLRequest(url: url)
-        req.httpMethod = "POST"
-        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        req.setValue(mime, forHTTPHeaderField: "X-File-Type")
-        req.setValue(filename, forHTTPHeaderField: "X-File-Name")
-        guard let (respData, resp) = try? await URLSession.shared.upload(for: req, from: data),
-              (resp as? HTTPURLResponse)?.statusCode == 200,
-              let j = try? JSONSerialization.jsonObject(with: respData) as? [String: Any],
-              let key = j["key"] as? String else { return nil }
-        return key
+        await Backend.call(.media, "/upload?dir=chat", file: data,
+                           headers: ["X-File-Type": mime, "X-File-Name": filename])?["key"] as? String
     }
 
     private func add(_ payload: [String: Any], name: String, uid: String) {

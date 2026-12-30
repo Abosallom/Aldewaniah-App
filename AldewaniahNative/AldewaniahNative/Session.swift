@@ -9,7 +9,6 @@
 
 import Foundation
 import FirebaseAuth
-import FirebaseFirestore
 import Combine
 
 struct Member {
@@ -38,9 +37,14 @@ final class Session: ObservableObject {
 
     private var handle: AuthStateDidChangeListenerHandle?
     private lazy var db = Firestore.firestore()
+    private var memberListener: ListenerRegistration?
+    private var welcomed = ""          // uid whose sign-in chores are done
 
     func start() {
         guard handle == nil else { return }
+        #if DEBUG
+        if let test = Backend.testUser { uid = test.uid; return resolve(phone: test.phone) }
+        #endif
         handle = Auth.auth().addStateDidChangeListener { [weak self] _, user in
             self?.onAuthChange(user)
         }
@@ -51,11 +55,16 @@ final class Session: ObservableObject {
     }
 
     private func onAuthChange(_ user: User?) {
+        memberListener?.remove(); memberListener = nil; welcomed = ""
         guard let user else {
             set { self.uid = ""; self.member = nil; self.state = .signedOut }
             return
         }
         set { self.uid = user.uid }
+        // No answer (offline, first launch)? Let them browse; the listener catches up.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+            if self?.state == .loading { self?.state = .pending }
+        }
         memberPhone(of: user) { [weak self] phone in
             guard let self else { return }
             guard let phone else {
@@ -77,9 +86,12 @@ final class Session: ObservableObject {
     }
 
     private func resolve(phone: String) {
-        db.collection("members").document(phone).getDocument { [weak self] doc, _ in
-            guard let self else { return }
-            let d = doc?.data() ?? [:]
+        // Live, so an admin's approval opens the app without a restart.
+        memberListener?.remove()
+        memberListener = db.collection("members").document(phone).addSnapshotListener { [weak self] doc, _ in
+            // "Not found" from this phone's own memory only means we're offline.
+            guard let self, let doc, doc.exists || !doc.isFromCache else { return }
+            let d = doc.data() ?? [:]
             let approved = (d["status"] as? String == "approved") || (d["approved"] as? Bool == true)
             let name = d["name"] as? String ?? ""
             let admin = approved && (d["admin"] as? Bool == true)
@@ -89,7 +101,8 @@ final class Session: ObservableObject {
                                      admin: admin)
                 self.state = approved ? .approved : .pending
             }
-            if approved {
+            if approved, self.welcomed != self.uid {
+                self.welcomed = self.uid
                 self.set { PushService.shared.memberSignedIn(uid: self.uid) }
                 // private phone -> uid map (admin-read only), same as web auth.js
                 self.db.collection("uidmap").document(phone).setData(["uid": self.uid], merge: true)

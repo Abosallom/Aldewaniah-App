@@ -7,7 +7,6 @@
 
 import SwiftUI
 import Combine
-import FirebaseFirestore
 
 fileprivate struct SplitPart: Identifiable {
     var id: String { uid }
@@ -97,15 +96,13 @@ fileprivate final class SplitService: ObservableObject {
     }
 
     func togglePaid(_ id: String, uid: String) {
-        let ref = db.collection("splits").document(id)
-        db.runTransaction({ tx, _ in
-            guard let snap = try? tx.getDocument(ref), var parts = snap.data()?["parts"] as? [[String: Any]] else { return nil }
+        db.collection("splits").document(id).change { split in
+            guard var parts = split["parts"] as? [[String: Any]] else { return nil }
             for i in parts.indices where (parts[i]["uid"] as? String) == uid {
                 parts[i]["paid"] = !((parts[i]["paid"] as? Bool) ?? false)
             }
-            tx.updateData(["parts": parts], forDocument: ref)
-            return nil
-        }, completion: { _, _ in })
+            return ["parts": parts]
+        }
     }
 
     func delete(_ id: String) { db.collection("splits").document(id).delete() }

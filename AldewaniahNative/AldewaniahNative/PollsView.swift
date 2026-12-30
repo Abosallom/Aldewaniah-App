@@ -4,7 +4,6 @@
 
 import SwiftUI
 import Combine
-import FirebaseFirestore
 
 fileprivate struct Poll: Identifiable {
     let id: String

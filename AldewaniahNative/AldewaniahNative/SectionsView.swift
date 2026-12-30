@@ -54,7 +54,7 @@ struct SectionsView: View {
             Item(id: "profile",  ar: "الأعضاء", en: "Members",  symbol: "person.2.fill",             native: true,  webRoute: "sections/profile",  tintA: maroonA, tintB: maroonB, memberOnly: true)
         ]),
         Group(id: "games", ar: "ألعاب", en: "Games", items: [
-            Item(id: "buzzer",  ar: "البازر", en: "Buzzer", symbol: "bell.fill", native: true, webRoute: "sections/buzzer", tintA: goldA, tintB: goldB)
+            Item(id: "buzzer",  ar: "البازر", en: "Buzzer", symbol: "bell.fill", native: true, webRoute: "sections/buzzer", tintA: goldA, tintB: goldB, memberOnly: true)
         ])
         // Baloot game hidden for now — to be rebuilt natively later.
     ]

@@ -9,7 +9,6 @@
 import SwiftUI
 import Combine
 import CoreLocation
-import FirebaseFirestore
 
 struct Attendee: Identifiable {
     let id: String

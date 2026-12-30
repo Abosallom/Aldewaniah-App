@@ -76,3 +76,15 @@ test('the website serves only website files', async () => {
   assert.match(await (await fetch(s.base + '/js/firebase-config.js')).text(), /window\.BACKEND = location\.origin/);
   assert.match(await (await fetch(s.base + '/sw.js')).text(), /aldewaniah-home-v\d+/);
 });
+test('visitors can join a buzzer room and buzz, nothing else', async () => {
+  const V = token('V'), room = 'buzzer/ABCD', buzz = (d) => set('buzzer/ABCD/buzzes/' + crypto.randomUUID(), { uid: 'V', name: 'ضيف', round: 1, at: { $op: 'now' }, ...d });
+  const open = (host) => set(room, { hostUid: host, hostName: 'x', phase: 'idle', round: 0, players: { [host]: 'x' }, at: { $op: 'now' } });
+  no(await s.write(open('V'), V)); no(await s.write(open('O'), T.sara)); no(await s.write(buzz(), V)); yes(await s.write(open('S'), T.sara));
+  yes(await s.read({ path: room }, V)); no(await s.read({ col: 'buzzer' }, V)); no(await s.read({ path: room }));
+  yes(await s.write(upd(room, { 'players.V': 'ضيف' }), V));
+  for (const d of [{ 'players.S': 'مخترق' }, { 'players.S': { $op: 'delete' } }, { phase: 'armed' }, { hostUid: 'V' }, { 'players.V': 'x'.repeat(41) }, { 'players.V': { a: 1 } }]) no(await s.write(upd(room, d), V));
+  yes(await s.write(buzz(), V)); yes(await s.read({ col: room + '/buzzes', order: ['at', 'asc'] }, V));
+  for (const d of [{ uid: 'S' }, { extra: 'x' }, { name: 'x'.repeat(41) }]) no(await s.write(buzz(d), V));
+  no(await s.write(del(room), V)); no(await s.write(del(room), T.omar)); no(await s.read({ col: 'messages' }, V));
+  yes(await s.write(upd(room, { 'players.V': { $op: 'delete' } }), V)); yes(await s.write(del(room), T.sara));
+});

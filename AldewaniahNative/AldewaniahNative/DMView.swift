@@ -181,6 +181,7 @@ struct DMThreadView: View {
             }
             .onChange(of: svc.messages.count) { _ in withAnimation { proxy.scrollTo("B", anchor: .bottom) } }
         }
+        .scrollDismissesKeyboard(.interactively)
     }
 
     private func bubble(_ m: DMMessage, prev: DMMessage?) -> some View {

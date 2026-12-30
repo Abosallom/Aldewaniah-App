@@ -1,13 +1,11 @@
 //  GalleryView.swift
-//  Native group gallery — same Cloudflare R2 media Worker as the web app.
+//  Native group gallery — same media service as the web app.
 //  GET /list -> { items:[{key,url,type,by}] }; POST /upload; POST /delete {key}
-//  All authorized with the Firebase ID token.
 
 import SwiftUI
 import Combine
 import PhotosUI
 import AVKit
-import FirebaseAuth
 
 fileprivate struct GalleryItem: Identifiable {
     var id: String { key }
@@ -25,26 +23,11 @@ fileprivate final class GalleryService: ObservableObject {
     @Published var uploading = false
     @Published var uploadPct = 0
 
-    static let worker = "https://aldewaniah-media.mulhaqdb.workers.dev"
-
-    private func token() async -> String? {
-        await withCheckedContinuation { c in
-            guard let u = Auth.auth().currentUser else { return c.resume(returning: nil) }
-            u.getIDToken { t, _ in c.resume(returning: t) }
-        }
-    }
-
     func load() {
         Task {
             loading = true
             defer { loading = false }
-            guard let tk = await token(), let url = URL(string: "\(Self.worker)/list") else { return }
-            var req = URLRequest(url: url)
-            req.setValue("Bearer \(tk)", forHTTPHeaderField: "Authorization")
-            req.cachePolicy = .reloadIgnoringLocalCacheData
-            guard let (data, _) = try? await URLSession.shared.data(for: req),
-                  let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let raw = j["items"] as? [[String: Any]] else { return }
+            guard let raw = await Backend.call(.media, "/list", method: "GET")?["items"] as? [[String: Any]] else { return }
             items = raw.map { GalleryItem(
                 key: $0["key"] as? String ?? UUID().uuidString,
                 url: $0["url"] as? String ?? "",
@@ -57,26 +40,14 @@ fileprivate final class GalleryService: ObservableObject {
         Task {
             uploading = true; uploadPct = 0
             defer { uploading = false }
-            guard let tk = await token(), let url = URL(string: "\(Self.worker)/upload") else { return }
-            var req = URLRequest(url: url)
-            req.httpMethod = "POST"
-            req.setValue("Bearer \(tk)", forHTTPHeaderField: "Authorization")
-            req.setValue(name, forHTTPHeaderField: "X-File-Name")
-            req.setValue(mime, forHTTPHeaderField: "X-File-Type")
-            _ = try? await URLSession.shared.upload(for: req, from: data)
+            _ = await Backend.call(.media, "/upload", file: data, headers: ["X-File-Name": name, "X-File-Type": mime])
             load()
         }
     }
 
     func delete(_ item: GalleryItem) {
         Task {
-            guard let tk = await token(), let url = URL(string: "\(Self.worker)/delete") else { return }
-            var req = URLRequest(url: url)
-            req.httpMethod = "POST"
-            req.setValue("Bearer \(tk)", forHTTPHeaderField: "Authorization")
-            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            req.httpBody = try? JSONSerialization.data(withJSONObject: ["key": item.key])
-            _ = try? await URLSession.shared.data(for: req)
+            _ = await Backend.call(.media, "/delete", json: ["key": item.key])
             load()
         }
     }

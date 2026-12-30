@@ -11,7 +11,6 @@ import Combine
 import UIKit
 import UserNotifications
 import FirebaseAuth
-import FirebaseFirestore
 import FirebaseMessaging
 
 final class PushService: NSObject, ObservableObject {
@@ -83,14 +82,15 @@ final class PushService: NSObject, ObservableObject {
     private func send(_ payload: [String: String]) {
         guard let user = Auth.auth().currentUser,
               let url = URL(string: "\(Self.worker)/notify") else { return }
-        user.getIDToken { idToken, _ in
-            guard let idToken else { return }
+        Task {
+            // The home server notifies by itself as soon as the message is saved.
+            guard await !Backend.usesHomeServer(), let idToken = try? await user.getIDToken() else { return }
             var req = URLRequest(url: url)
             req.httpMethod = "POST"
             req.setValue("Bearer \(idToken)", forHTTPHeaderField: "Authorization")
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try? JSONSerialization.data(withJSONObject: payload)
-            URLSession.shared.dataTask(with: req).resume()
+            _ = try? await URLSession.shared.data(for: req)
         }
     }
 

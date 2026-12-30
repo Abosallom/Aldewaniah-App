@@ -12,7 +12,7 @@ Theme (aldewaniah.com): cream #F5F0E6, navy #1A2744, maroon #722F37, gold #C2A05
 ## Current state (2026-12-30)
 
 - **App Store: version 1.2 is LIVE** (since 2026-07-16). Bundle `com.aldewaniah.app`, App ID 6785237885, Team 84U5WFJU67 (individual acct, Apple ID abosallom911@gmail.com). It requires iOS 26.5 (an Xcode default nobody chose), so older iPhones can't install it.
-- **Version 1.3 (build 3) is prepared in code, NOT released:** minimum iOS 17, push notifications (`PushService.swift`), admin check-in log (`AttendanceLog.swift`), 6 AM check-in rollover fix, Arabic alignment fixes.
+- **Version 1.3 (build 3) is prepared in code, NOT released:** minimum iOS 17, push notifications (`PushService.swift`), admin check-in log (`AttendanceLog.swift`), pause screen, live approval, home-server support, 6 AM check-in rollover fix, Arabic alignment fixes.
 - **Push needs the `aldewaniah-push` Cloudflare Worker, which is not deployed** (404 as of 2026-12-30). Steps: `SETUP-PUSH.md`. Until then sends fail silently.
 - `deploy.yml` publishes ONLY the listed site files; a new top-level web file must be added to its copy list.
 - The repo is PUBLIC: never write passwords or test codes in any file. Reviewer login is reviewer@aldewaniah.com; its password lives in App Store Connect → App Review.
@@ -26,7 +26,11 @@ Theme (aldewaniah.com): cream #F5F0E6, navy #1A2744, maroon #722F37, gold #C2A05
 - Private data lives in `~/AldewaniahData`, never in this public repo.
 - Web app: `js/backend.js` swaps `firebase.firestore()` for the server only when `window.BACKEND` is set (the server injects it). On GitHub Pages it does nothing.
 - Firebase stays for login (SMS) and push delivery only. `server/rules.js` mirrors `firestore.rules`; change both.
-- TODO: native app still uses Firestore directly; web buzzer still uses Firebase Realtime Database.
+- **Native app switches by itself:** `Backend.swift` is the ONLY file that imports FirebaseFirestore. At launch it asks
+  `app.aldewaniah.com/health`; the home server answers `server: "aldewaniah"` → everything goes there; GitHub Pages' 404 → Firestore + Workers.
+  So pointing the domain at the PC is the whole switch, and pointing it back undoes it (from the next app launch).
+- Buzzer: website and iPhone share `buzzer/{code}`. Members open rooms; website visitors (anonymous login) can join and buzz. Realtime Database is no longer used.
+- Tests: `server/README.md` → Tests (server, website connector, iPhone data layer, iPhone walkthrough).
 
 ## Native app architecture (AldewaniahNative/)
 

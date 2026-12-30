@@ -6,7 +6,6 @@
 
 import SwiftUI
 import Combine
-import FirebaseFirestore
 
 struct DirMember: Identifiable {
     var id: String        // uid

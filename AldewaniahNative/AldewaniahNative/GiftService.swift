@@ -7,7 +7,6 @@
 
 import Foundation
 import Combine
-import FirebaseFirestore
 
 struct GiftCode: Identifiable {
     let id: String

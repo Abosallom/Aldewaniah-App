@@ -634,7 +634,7 @@ html[lang="en"] .blt-arrow.them svg { transform: scaleX(-1); }
 .chat-time{ font-size:.64rem; opacity:.65; text-align:end; margin-top:3px; }
 .chat-bar{ display:flex; gap:8px; margin-top:8px; align-items:center; flex:0 0 auto; }
 .chat-input{
-  flex:1; padding:12px 14px; border:1px solid var(--line); border-radius:24px;
+  flex:1; min-width:0; padding:12px 14px; border:1px solid var(--line); border-radius:24px;
   background:var(--card); font:inherit; color:var(--ink); outline:none;
 }
 .chat-input:focus{ border-color:var(--gold); }
@@ -839,6 +839,10 @@ html{ scroll-behavior:smooth; }
   border:1.5px solid var(--gold); background:rgba(194,160,80,.10); }
 .ai-h-mark .ai-mark{ width:64%; height:64%; }
 .ai-fab:active{ transform:scale(.92); }
+/* Never on top of each other: the button moves above the install banner, and
+   both stay out of the way of the chat's typing box (as in the iPhone app). */
+body:has(.install-bar) .ai-fab{ bottom:calc(var(--nav-h) + env(safe-area-inset-bottom) + 84px); }
+body:has(.chat-input) :is(.ai-fab, .install-bar){ display:none; }
 @keyframes aiPop{ from{ opacity:0; transform:scale(.6); } to{ opacity:1; transform:none; } }
 
 .ai-backdrop{ position:fixed; inset:0; z-index:70; background:rgba(18,27,48,.34);

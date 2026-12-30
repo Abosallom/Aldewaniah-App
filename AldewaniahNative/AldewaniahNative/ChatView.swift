@@ -130,6 +130,7 @@ struct ChatView: View {
                 proxy.scrollTo("BOTTOM", anchor: .bottom)
             }
         }
+        .scrollDismissesKeyboard(.interactively)
     }
 
     @ViewBuilder private var inputBar: some View {

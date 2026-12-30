@@ -5,7 +5,6 @@
 
 import SwiftUI
 import Combine
-import FirebaseFirestore
 
 private struct CheckinEntry: Identifiable {
     let id: String

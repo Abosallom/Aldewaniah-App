@@ -104,16 +104,27 @@ module.exports = function makeRules(store) {
         return approved && (subId === me || t.practice === true || (subId === 'deck' && t.hostUid === me));
       }
 
+      // Members open rooms; a visitor who has the code may join under a name and buzz.
       case 'buzzer':
-        return approved && (op !== 'delete' || before.hostUid === me || admin);
+        if (op === 'get') return true;
+        if (op === 'create') return approved && after.hostUid === me;
+        if (op === 'update') return approved || joins(before, after, me);
+        return approved && (op === 'list' || before.hostUid === me || admin);
       case 'buzzer/buzzes': {
-        if (read) return approved;
-        if (op === 'create') return approved && after.uid === me;
+        if (read) return true;
         const room = store.get('buzzer/' + id);
+        if (op === 'create') return !!room && after.uid === me && Object.keys(after).every((k) => ['uid', 'name', 'round', 'at'].includes(k)) &&
+          typeof after.name === 'string' && after.name.length <= 40;
         return op === 'delete' && approved && (!room || room.hostUid === me);
       }
       default: return false;                                          // unknown collection = closed
     }
+  }
+  /** Only my own entry in `players` changed, and it's a short name (or gone). */
+  function joins(before, after, me) {
+    const rest = ({ players, ...d }) => { const { [me]: name, ...others } = players || {}; return JSON.stringify([d, others]); };
+    const name = (after.players || {})[me] ?? '';
+    return rest(before) === rest(after) && typeof name === 'string' && name.length <= 40;
   }
   const hasPerms = (d) => !!d.perms && Object.keys(d.perms).length > 0;
   const roleOf = (w) => (w.admin ? 'admin' : w.requests ? 'coadmin' : undefined);

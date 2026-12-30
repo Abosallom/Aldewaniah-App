@@ -254,13 +254,25 @@ service cloud.firestore {
       }
     }
 
-    // ---------- quiz buzzer rooms (native app) ----------
+    // ---------- quiz buzzer rooms (website + iPhone app) ----------
+    // Members open rooms. A visitor (anonymous login) who was given the code
+    // may join under a name and buzz — nothing else, and can't list rooms.
     match /buzzer/{code} {
-      allow read, create, update: if approved();
+      allow get: if signedIn();
+      allow list: if approved();
+      allow create: if approved() && request.resource.data.hostUid == me();
+      allow update: if approved()
+        || (signedIn()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['players'])
+            && request.resource.data.players.diff(resource.data.players).affectedKeys().hasOnly([me()])
+            && request.resource.data.players.get(me(), '').size() <= 40);
       allow delete: if approved() && (resource.data.hostUid == me() || isAdmin());
       match /buzzes/{id} {
-        allow read: if approved();
-        allow create: if approved() && request.resource.data.uid == me();
+        allow read: if signedIn();
+        allow create: if signedIn() && request.resource.data.uid == me()
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'round', 'at'])
+          && request.resource.data.name.size() <= 40
+          && exists(/databases/$(database)/documents/buzzer/$(code));
         allow delete: if approved()
           && get(/databases/$(database)/documents/buzzer/$(code)).data.hostUid == me();
       }

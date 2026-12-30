@@ -1,12 +1,9 @@
 //  AIAssistantView.swift
-//  Native "مساعد الديوانية" — members-only assistant backed by the same Cloudflare
-//  AI Worker as the web app. POST /chat { messages:[{role,content}] } -> { reply }.
+//  Native "مساعد الديوانية" — members-only assistant, same service as the web app. POST /chat { messages:[{role,content}] } -> { reply }.
 //  Also lets a member send an improvement suggestion to admins (`suggestions`).
 
 import SwiftUI
 import Combine
-import FirebaseAuth
-import FirebaseFirestore
 
 private struct AIMessage: Identifiable {
     let id = UUID()
@@ -19,15 +16,7 @@ private final class AIService: ObservableObject {
     @Published var messages: [AIMessage] = []
     @Published var thinking = false
 
-    static let worker = "https://aldewaniah-ai.mulhaqdb.workers.dev"
     private let db = Firestore.firestore()
-
-    private func token() async -> String? {
-        await withCheckedContinuation { c in
-            guard let u = Auth.auth().currentUser else { return c.resume(returning: nil) }
-            u.getIDToken { t, _ in c.resume(returning: t) }
-        }
-    }
 
     func send(_ text: String, fail: String) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -38,17 +27,8 @@ private final class AIService: ObservableObject {
             defer { thinking = false }
             // Cap history so the request payload can't grow unbounded.
             let payload = messages.suffix(16).map { ["role": $0.role, "content": $0.content] }
-            guard let tk = await token(), let url = URL(string: "\(Self.worker)/chat") else {
-                messages.append(AIMessage(role: "assistant", content: fail)); return
-            }
-            var req = URLRequest(url: url); req.httpMethod = "POST"
-            req.setValue("Bearer \(tk)", forHTTPHeaderField: "Authorization")
-            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            req.httpBody = try? JSONSerialization.data(withJSONObject: ["messages": payload])
-            guard let (data, resp) = try? await URLSession.shared.data(for: req),
-                  (resp as? HTTPURLResponse)?.statusCode == 200,
-                  let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let reply = j["reply"] as? String, !reply.isEmpty else {
+            guard let reply = await Backend.call(.ai, "/chat", json: ["messages": payload])?["reply"] as? String,
+                  !reply.isEmpty else {
                 messages.append(AIMessage(role: "assistant", content: fail)); return
             }
             messages.append(AIMessage(role: "assistant", content: reply))
@@ -115,6 +95,7 @@ struct AIAssistantView: View {
             }
             .onChange(of: svc.messages.count) { _ in withAnimation { proxy.scrollTo("B", anchor: .bottom) } }
         }
+        .scrollDismissesKeyboard(.interactively)
     }
 
     private func bubble(role: String, text: String) -> some View {

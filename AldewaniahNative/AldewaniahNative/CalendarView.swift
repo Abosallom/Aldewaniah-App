@@ -4,7 +4,6 @@
 
 import SwiftUI
 import Combine
-import FirebaseFirestore
 
 fileprivate struct Event: Identifiable {
     let id: String

@@ -9,7 +9,6 @@
 
 import SwiftUI
 import Combine
-import FirebaseFirestore
 
 fileprivate struct Buzz: Identifiable {
     let id: String
@@ -40,7 +39,7 @@ fileprivate final class BuzzerService: ObservableObject {
     private static func code4() -> String { String((0..<4).map { _ in chars.randomElement()! }) }
 
     func createRoom(uid: String, name: String) {
-        myUid = uid; myName = name; isHost = true
+        myUid = uid; myName = name; isHost = true; error = nil
         let c = Self.code4()
         db.collection("buzzer").document(c).setData([
             "hostUid": uid, "hostName": name, "phase": "idle", "round": 0,
@@ -54,7 +53,7 @@ fileprivate final class BuzzerService: ObservableObject {
     }
 
     func join(code raw: String, uid: String, name: String) {
-        myUid = uid; myName = name; isHost = false
+        myUid = uid; myName = name; isHost = false; error = nil
         let c = raw.uppercased().trimmingCharacters(in: .whitespaces)
         db.collection("buzzer").document(c).getDocument { [weak self] snap, _ in
             guard let self else { return }
@@ -70,11 +69,20 @@ fileprivate final class BuzzerService: ObservableObject {
 
     private func listen(_ c: String) {
         roomListener = db.collection("buzzer").document(c).addSnapshotListener { [weak self] snap, _ in
-            guard let self, let d = snap?.data() else { return }
+            guard let self, let snap else { return }
+            let d = snap.data() ?? [:]
+            let players = d["players"] as? [String: String] ?? [:]
+            guard players[self.myUid] != nil else {
+                if snap.isFromCache { return }
+                self.players = players          // the host closed the room, or removed me
+                self.leave()
+                self.error = Lang.shared.t2("انتهت الغرفة", "The room has ended")
+                return
+            }
             Task { @MainActor in
                 self.phase = d["phase"] as? String ?? "idle"
                 self.round = d["round"] as? Int ?? 0
-                self.players = d["players"] as? [String: String] ?? [:]
+                self.players = players
             }
         }
         buzzListener = db.collection("buzzer").document(c).collection("buzzes")
@@ -115,7 +123,10 @@ fileprivate final class BuzzerService: ObservableObject {
     func leave() {
         roomListener?.remove(); buzzListener?.remove()
         roomListener = nil; buzzListener = nil
-        if isHost && !code.isEmpty { db.collection("buzzer").document(code).delete() }
+        if !code.isEmpty {
+            let room = db.collection("buzzer").document(code)
+            if isHost { room.delete() } else if players[myUid] != nil { room.updateData(["players.\(myUid)": FieldValue.delete()]) }
+        }
         code = ""; joined = false; phase = "idle"; round = 0; order = []; players = [:]
     }
 }

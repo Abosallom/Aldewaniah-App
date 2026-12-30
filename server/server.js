@@ -209,7 +209,7 @@ function createApp(options = {}) {
     if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
 
     switch (at) {
-      case 'GET /health': return send(res, 200, { ok: true });
+      case 'GET /health': return send(res, 200, { ok: true, server: 'aldewaniah' });   // the iPhone app looks for this name
       case 'GET /api/live': return live(req, res);
       case 'POST /api/watch': {
         const b = await readJson(req), c = conns.get(b.conn);

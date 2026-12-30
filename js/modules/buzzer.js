@@ -1,55 +1,41 @@
 /* ===========================================================
-   Buzzer (البازر) — local, peer-to-peer quiz buzzer.
-   Players are on their own phones on the SAME WiFi. Firebase
-   Realtime Database is used ONLY for the one-time WebRTC
-   handshake; the actual buzz presses travel device-to-device
-   (RTCDataChannel) so there is no cloud round-trip.
+   Buzzer (البازر) — quiz buzzer, shared by the website and the
+   iPhone app (BuzzerView.swift): anyone can play with anyone.
 
-   Roles:
-   - Host (مقدّم): creates a room, manages players, arms/resets
-     each round, and also plays (has their own buzzer).
-   - Player: joins by code + name (members prefill their name,
-     guests just type one), then buzzes.
+   buzzer/{code} = { hostUid, hostName, phase:'idle'|'armed', round, players:{uid:name}, at }
+   buzzer/{code}/buzzes/{id} = { uid, name, round, at }
 
-   Buzz order is decided by the HOST's receive time (single clock)
-   → fair and instant on a local network.
+   - Host (مقدّم): a member. Creates the room, arms/stops rounds,
+     removes players, and also plays.
+   - Player: joins by code + name. Visitors without an account can
+     join too (anonymous login), but can't open rooms.
+
+   Order = the server's receive time (one clock for everybody).
    =========================================================== */
 (function () {
-  const RTC = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
   const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
   const code4 = () => Array.from({ length: 4 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
 
-  let session = null; // active room session (so we can tear down on re-render)
+  let session = null; // open room (so we can leave it on re-render)
 
-  function ensureFirebase() {
-    if (!firebase.apps.length) firebase.initializeApp(window.FIREBASE_CONFIG);
-  }
   async function ensureAuth() {
-    ensureFirebase();
+    if (!firebase.apps.length) firebase.initializeApp(window.FIREBASE_CONFIG);
     const auth = firebase.auth();
-    if (auth.currentUser) return auth.currentUser;
-    const cred = await auth.signInAnonymously();
-    return cred.user;
+    return auth.currentUser || (await auth.signInAnonymously()).user;
   }
-  // Per-tab identity (Firebase auth is shared across tabs in one browser, so we
-  // can't use the uid to tell two participants apart — use a per-session id).
-  function myId() {
-    let id = sessionStorage.getItem('bz_id');
-    if (!id) { id = Math.random().toString(36).slice(2, 10) + Date.now().toString(36); sessionStorage.setItem('bz_id', id); }
-    return id;
-  }
+  const isMember = () => !!(window.Auth && Auth.isMember && Auth.isMember());
   function defaultName() {
-    try { const m = window.Auth && Auth.isMember && Auth.isMember() && Auth.member(); return (m && m.name) || ''; } catch (e) { return ''; }
+    try { const m = isMember() && Auth.member(); return (m && m.name) || ''; } catch (e) { return ''; }
   }
 
   Sections.add({
     id: 'buzzer',
     title: { ar: 'البازر', en: 'Buzzer' },
-    subtitle: { ar: 'تنافسوا بالضغط — على نفس الشبكة', en: 'Race to buzz — same WiFi' },
+    subtitle: { ar: 'تنافسوا بالضغط — كل واحد من جواله', en: 'Race to buzz — each on their own phone' },
     icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="13" r="7"/><path d="M12 3v3M9 4h6M5.5 8L4 6.5M18.5 8L20 6.5"/></svg>',
     strings: {
       ar: {
-        bz_title: 'البازر', bz_sub: 'لعبة الضغط — جميع اللاعبين على نفس شبكة الواي فاي',
+        bz_title: 'البازر', bz_sub: 'لعبة الضغط — كل لاعب من جواله، والضيوف ينضمون بالرمز',
         bz_name: 'اسمك', bz_name_ph: 'اكتب اسمك للانضمام',
         bz_create: 'أنشئ غرفة (مقدّم)', bz_join: 'انضم بغرفة', bz_code: 'رمز الغرفة',
         bz_join_btn: 'انضمام', bz_need_name: 'اكتب اسمك أولاً', bz_room: 'الغرفة',
@@ -57,12 +43,12 @@
         bz_round: 'الجولة', bz_results: 'الترتيب', bz_waiting: 'بانتظار بدء الجولة…',
         bz_press: 'اضغـط!', bz_armed: 'استعد… اضغط بسرعة!', bz_you: 'أنت',
         bz_first: 'الأول!', bz_buzzed: 'سجّلت ضغطتك', bz_leave: 'مغادرة',
-        bz_connecting: 'جارٍ الاتصال…', bz_connected: 'متصل', bz_failed: 'تعذّر الاتصال (قد تمنع الشبكة الاتصال المباشر)',
-        bz_no_room: 'لا توجد غرفة بهذا الرمز', bz_no_players: 'لا أحد انضم بعد',
-        bz_share: 'شارك الرمز مع اللاعبين', bz_kick: 'إزالة', bz_offline: 'غير متصل', bz_ms: 'مللي ثانية'
+        bz_connecting: 'جارٍ الاتصال…', bz_failed: 'تعذّر الاتصال، حاول مرة ثانية',
+        bz_no_room: 'لا توجد غرفة بهذا الرمز', bz_over: 'انتهت الغرفة', bz_members: 'إنشاء الغرف للأعضاء، وتقدر تنضم برمز',
+        bz_share: 'شارك الرمز مع اللاعبين', bz_kick: 'إزالة', bz_ms: 'مللي ثانية'
       },
       en: {
-        bz_title: 'Buzzer', bz_sub: 'Tap-to-buzz — all players on the same WiFi',
+        bz_title: 'Buzzer', bz_sub: 'Tap-to-buzz — everyone on their own phone, guests join by code',
         bz_name: 'Your name', bz_name_ph: 'Type your name to join',
         bz_create: 'Create room (host)', bz_join: 'Join a room', bz_code: 'Room code',
         bz_join_btn: 'Join', bz_need_name: 'Enter your name first', bz_room: 'Room',
@@ -70,9 +56,9 @@
         bz_round: 'Round', bz_results: 'Order', bz_waiting: 'Waiting for the round to start…',
         bz_press: 'BUZZ!', bz_armed: 'Get ready… buzz fast!', bz_you: 'You',
         bz_first: 'First!', bz_buzzed: 'Your buzz is in', bz_leave: 'Leave',
-        bz_connecting: 'Connecting…', bz_connected: 'Connected', bz_failed: 'Couldn’t connect (the network may block direct device links)',
-        bz_no_room: 'No room with that code', bz_no_players: 'No one has joined yet',
-        bz_share: 'Share the code with players', bz_kick: 'Remove', bz_offline: 'offline', bz_ms: 'ms'
+        bz_connecting: 'Connecting…', bz_failed: 'Couldn’t connect, please try again',
+        bz_no_room: 'No room with that code', bz_over: 'The room has ended', bz_members: 'Members open rooms; you can join with a code',
+        bz_share: 'Share the code with players', bz_kick: 'Remove', bz_ms: 'ms'
       }
     },
 
@@ -114,201 +100,107 @@
         ]));
       }
 
-      /* ----------------------- HOST ----------------------- */
-      async function startHost(hostName) {
-        root.innerHTML = '';
-        const status = UI.el('p', { class: 'muted', style: 'text-align:center' }, I18n.t('bz_connecting'));
-        root.appendChild(status);
-        let me;
-        try { me = await ensureAuth(); } catch (e) { status.textContent = e.message || 'auth error'; return; }
+      /* ----------------------- ROOM ----------------------- */
+      const say = (key) => { root.innerHTML = ''; root.appendChild(UI.el('p', { class: 'muted', style: 'text-align:center' }, I18n.t(key))); };
+      function stop(key) { lobby(); root.querySelector('.auth-err').textContent = I18n.t(key); }
 
-        ensureFirebase();
-        const db = firebase.database();
-        const code = code4();
-        const roomRef = db.ref('buzz/' + code);
-        const connsRef = roomRef.child('conns');
-        const hostUid = myId();
-        await roomRef.child('host').set({ name: hostName, uid: hostUid, at: firebase.database.ServerValue.TIMESTAMP });
-        roomRef.onDisconnect().remove();
-
-        const peers = {};            // id -> {pc, ch, name, open}
-        let phase = 'idle', round = 0, armedAt = 0;
-        const buzzes = {};           // id -> ms (relative to armedAt)
-        const nameFor = (uid) => uid === hostUid ? hostName + ' (' + I18n.t('bz_host') + ')' : (peers[uid] && peers[uid].name) || '—';
-
-        function broadcast(msg) {
-          const data = JSON.stringify(msg);
-          Object.values(peers).forEach((p) => { if (p.open && p.ch.readyState === 'open') { try { p.ch.send(data); } catch (e) {} } });
-        }
-        function stateMsg() { return { t: 'state', phase, round }; }
-        function orderList() {
-          return Object.keys(buzzes).sort((a, b) => buzzes[a] - buzzes[b]).map((uid) => ({ name: nameFor(uid), ms: buzzes[uid] }));
-        }
-        function broadcastResults() { broadcast({ t: 'results', order: orderList() }); }
-
-        function arm() { phase = 'armed'; round++; Object.keys(buzzes).forEach((k) => delete buzzes[k]); armedAt = Date.now(); broadcast(stateMsg()); paint(); }
-        function reset() { phase = 'idle'; Object.keys(buzzes).forEach((k) => delete buzzes[k]); broadcast(stateMsg()); paint(); }
-        function handleBuzz(uid) {
-          if (phase !== 'armed' || buzzes[uid] != null) return;
-          buzzes[uid] = Math.max(0, Date.now() - armedAt);
-          broadcastResults(); paint();
-        }
-        function hostBuzz() { handleBuzz(hostUid); }
-
-        // new player connects (player is the caller / offerer)
-        connsRef.on('child_added', async (snap) => {
-          const uid = snap.key; const data = snap.val() || {};
-          if (peers[uid] || !data.offer) return;
-          const pc = new RTCPeerConnection(RTC);
-          peers[uid] = { pc, ch: null, name: data.name || '—', open: false };
-          pc.onicecandidate = (e) => { if (e.candidate) connsRef.child(uid).child('answerCandidates').push(e.candidate.toJSON()); };
-          pc.ondatachannel = (e) => {
-            const ch = e.channel; peers[uid].ch = ch;
-            ch.onopen = () => { peers[uid].open = true; try { ch.send(JSON.stringify(stateMsg())); ch.send(JSON.stringify({ t: 'results', order: orderList() })); } catch (x) {} paint(); };
-            ch.onclose = () => { peers[uid].open = false; paint(); };
-            ch.onmessage = (m) => { let d; try { d = JSON.parse(m.data); } catch (x) { return; } if (d.t === 'hello') { peers[uid].name = d.name; paint(); } else if (d.t === 'buzz') handleBuzz(uid); };
-          };
-          try {
-            await pc.setRemoteDescription(new RTCSessionDescription(data.offer));
-            const ans = await pc.createAnswer(); await pc.setLocalDescription(ans);
-            connsRef.child(uid).child('answer').set({ type: ans.type, sdp: ans.sdp });
-            connsRef.child(uid).child('offerCandidates').on('child_added', (s) => { pc.addIceCandidate(new RTCIceCandidate(s.val())).catch(() => {}); });
-          } catch (e) {}
-        });
-
-        session = {
-          close() {
-            try { Object.values(peers).forEach((p) => p.pc && p.pc.close()); } catch (e) {}
-            try { connsRef.off(); } catch (e) {}
-            try { roomRef.onDisconnect().cancel(); roomRef.remove(); } catch (e) {}
-          }
-        };
-
-        function paint() {
-          root.innerHTML = '';
-          // room code header
-          root.appendChild(UI.el('div', { class: 'bz-codecard' }, [
-            UI.el('div', { class: 'bz-code-label' }, I18n.t('bz_share')),
-            UI.el('div', { class: 'bz-code' }, code),
-            UI.el('div', { class: 'bz-round' }, I18n.t('bz_round') + ' ' + round)
-          ]));
-          // controls
-          root.appendChild(UI.el('div', { class: 'bz-hostctrl' }, [
-            UI.el('button', { class: 'btn btn-green', onclick: arm }, I18n.t('bz_arm')),
-            UI.el('button', { class: 'btn btn-ghost', onclick: reset }, I18n.t('bz_reset'))
-          ]));
-          // host's own buzzer
-          root.appendChild(hostBuzzer());
-          // results
-          root.appendChild(results(orderList(), hostUid));
-          // players roster
-          const list = UI.el('div', { class: 'bz-roster' });
-          list.appendChild(UI.el('div', { class: 'bz-roster-h' }, I18n.t('bz_players')));
-          const entries = Object.keys(peers);
-          if (!entries.length) list.appendChild(UI.el('div', { class: 'bz-empty' }, I18n.t('bz_no_players')));
-          entries.forEach((uid) => list.appendChild(UI.el('div', { class: 'bz-rosrow' }, [
-            UI.el('span', null, (peers[uid].name || '—') + (peers[uid].open ? '' : ' · ' + I18n.t('bz_offline'))),
-            UI.el('button', { class: 'bz-kick', onclick: () => { try { peers[uid].pc.close(); } catch (e) {} delete peers[uid]; delete buzzes[uid]; connsRef.child(uid).remove(); paint(); } }, '×')
-          ])));
-          root.appendChild(list);
-          root.appendChild(leaveBtn());
-        }
-
-        function hostBuzzer() {
-          const armed = phase === 'armed';
-          const mine = buzzes[hostUid] != null;
-          const pos = mine ? (orderList().findIndex((o) => o.name === nameFor(hostUid)) + 1) : 0;
-          const b = UI.el('button', {
-            class: 'bz-buzz' + (armed && !mine ? ' live' : '') + (mine ? ' done' : ''),
-            disabled: armed && !mine ? null : 'true', onclick: hostBuzz
-          }, mine ? (pos === 1 ? I18n.t('bz_first') : '#' + pos) : (armed ? I18n.t('bz_press') : I18n.t('bz_waiting')));
-          return UI.el('div', { class: 'bz-buzz-wrap' }, [UI.el('div', { class: 'muted', style: 'text-align:center;margin-bottom:4px' }, I18n.t('bz_you')), b]);
-        }
-
-        function leaveBtn() {
-          return UI.el('button', { class: 'bz-leave', onclick: () => { try { session.close(); } catch (e) {} session = null; lobby(); } }, I18n.t('bz_leave'));
-        }
-
-        paint();
+      async function startHost(name) {
+        say('bz_connecting');
+        try {
+          const me = await ensureAuth(), code = code4();
+          await firebase.firestore().collection('buzzer').doc(code).set({ hostUid: me.uid, hostName: name, phase: 'idle', round: 0,
+            players: { [me.uid]: name }, at: firebase.firestore.FieldValue.serverTimestamp() });
+          play(code, me.uid, name);
+        } catch (e) { stop(isMember() ? 'bz_failed' : 'bz_members'); }
       }
 
-      /* ----------------------- PLAYER ----------------------- */
-      async function startPlayer(code, myName) {
-        root.innerHTML = '';
-        const status = UI.el('p', { class: 'muted', style: 'text-align:center' }, I18n.t('bz_connecting'));
-        root.appendChild(status);
-        let me;
-        try { me = await ensureAuth(); } catch (e) { status.textContent = e.message || 'auth error'; return; }
-
-        ensureFirebase();
-        const db = firebase.database();
-        const roomRef = db.ref('buzz/' + code);
-        const hostSnap = await roomRef.child('host').get();
-        if (!hostSnap.exists()) { status.textContent = I18n.t('bz_no_room'); root.appendChild(UI.el('button', { class: 'btn btn-block', style: 'margin-top:10px', onclick: lobby }, I18n.t('bz_leave'))); return; }
-
-        const myRef = roomRef.child('conns').child(myId());
-        const pc = new RTCPeerConnection(RTC);
-        const ch = pc.createDataChannel('buzz');
-        let phase = 'idle', round = 0, order = [], connected = false, buzzed = false;
-
-        ch.onopen = () => { connected = true; try { ch.send(JSON.stringify({ t: 'hello', name: myName })); } catch (e) {} paint(); };
-        ch.onclose = () => { connected = false; paint(); };
-        ch.onmessage = (m) => {
-          let d; try { d = JSON.parse(m.data); } catch (e) { return; }
-          if (d.t === 'state') { phase = d.phase; round = d.round; if (phase === 'armed') buzzed = false; paint(); }
-          else if (d.t === 'results') { order = d.order || []; paint(); }
-        };
-        pc.onicecandidate = (e) => { if (e.candidate) myRef.child('offerCandidates').push(e.candidate.toJSON()); };
-        pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') { status.textContent = I18n.t('bz_failed'); } };
-
+      async function startPlayer(code, name) {
+        say('bz_connecting');
         try {
-          const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
-          await myRef.update({ name: myName, offer: { type: offer.type, sdp: offer.sdp } });
-          myRef.onDisconnect().remove();
-          myRef.child('answer').on('value', (s) => { const a = s.val(); if (a && !pc.currentRemoteDescription) pc.setRemoteDescription(new RTCSessionDescription(a)).catch(() => {}); });
-          myRef.child('answerCandidates').on('child_added', (s) => { pc.addIceCandidate(new RTCIceCandidate(s.val())).catch(() => {}); });
-        } catch (e) { status.textContent = e.message || 'connect error'; }
+          const me = await ensureAuth(), ref = firebase.firestore().collection('buzzer').doc(code);
+          if (!(await ref.get()).exists) return stop('bz_no_room');
+          await ref.update({ ['players.' + me.uid]: name });
+          play(code, me.uid, name);
+        } catch (e) { stop('bz_failed'); }
+      }
 
-        // safety: if not connected within 12s, show failed hint
-        const failTimer = setTimeout(() => { if (!connected) status.textContent = I18n.t('bz_failed'); }, 12000);
+      function play(code, me, myName) {
+        const FV = firebase.firestore.FieldValue;
+        const ref = firebase.firestore().collection('buzzer').doc(code), buzzes = ref.collection('buzzes');
+        let room = null, all = [];
+        const isHost = () => !!room && room.hostUid === me;
+        const order = () => all.filter((b) => room && b.round === room.round);
+
+        const offRoom = ref.onSnapshot((d) => {
+          const now = d.data();
+          if (!now || !(now.players || {})[me]) {            // room closed, or the host removed me
+            if (room && !d.metadata.fromCache) { session.close(true); session = null; stop('bz_over'); }
+            return;
+          }
+          room = now; paint();
+        }, () => stop('bz_failed'));
+        const offBuzzes = buzzes.orderBy('at').onSnapshot((q) => {
+          all = q.docs.map((d) => { const b = d.data(); return { uid: b.uid, name: b.name, round: b.round, ms: b.at ? b.at.toMillis() : Date.now() }; });
+          paint();
+        }, () => {});
 
         session = {
-          close() {
-            clearTimeout(failTimer);
-            try { pc.close(); } catch (e) {}
-            try { myRef.off(); myRef.onDisconnect().cancel(); myRef.remove(); } catch (e) {}
+          close(gone) {
+            offRoom(); offBuzzes();
+            if (gone) return;
+            if (isHost()) ref.delete().catch(() => {});
+            else ref.update({ ['players.' + me]: FV.delete() }).catch(() => {});
           }
         };
 
-        function buzz() { if (phase === 'armed' && !buzzed && ch.readyState === 'open') { buzzed = true; try { ch.send(JSON.stringify({ t: 'buzz' })); } catch (e) {} paint(); } }
-
-        function paint() {
-          root.innerHTML = '';
-          root.appendChild(UI.el('div', { class: 'bz-codecard small' }, [
-            UI.el('div', { class: 'bz-code' }, code),
-            UI.el('div', { class: 'bz-round' }, (connected ? I18n.t('bz_connected') : I18n.t('bz_connecting')) + ' · ' + I18n.t('bz_round') + ' ' + round)
-          ]));
-          const armed = phase === 'armed';
-          const myPos = buzzed ? (order.findIndex((o) => o.name === myName) + 1) : 0;
-          const big = UI.el('button', {
-            class: 'bz-buzz big' + (armed && !buzzed ? ' live' : '') + (buzzed ? ' done' : ''),
-            disabled: (armed && !buzzed && connected) ? null : 'true', onclick: buzz
-          }, buzzed ? (myPos === 1 ? I18n.t('bz_first') : (myPos ? '#' + myPos : I18n.t('bz_buzzed'))) : (armed ? I18n.t('bz_press') : I18n.t('bz_waiting')));
-          root.appendChild(UI.el('div', { class: 'bz-buzz-wrap' }, [big]));
-          root.appendChild(results(order, null, myName));
-          root.appendChild(UI.el('button', { class: 'bz-leave', onclick: () => { try { session.close(); } catch (e) {} session = null; lobby(); } }, I18n.t('bz_leave')));
+        async function arm() {
+          const old = await buzzes.get();
+          old.docs.forEach((d) => d.ref.delete().catch(() => {}));
+          ref.update({ phase: 'armed', round: room.round + 1 });
+        }
+        function buzz() {
+          if (room.phase !== 'armed' || order().some((b) => b.uid === me)) return;
+          buzzes.add({ uid: me, name: myName, round: room.round, at: FV.serverTimestamp() }).catch(() => {});
         }
 
-        paint();
+        function paint() {
+          if (!room) return;
+          root.innerHTML = '';
+          root.appendChild(UI.el('div', { class: 'bz-codecard' }, [
+            UI.el('div', { class: 'bz-code-label' }, I18n.t(isHost() ? 'bz_share' : 'bz_code')),
+            UI.el('div', { class: 'bz-code' }, code),
+            UI.el('div', { class: 'bz-round' }, I18n.t('bz_round') + ' ' + room.round)
+          ]));
+          if (isHost()) root.appendChild(UI.el('div', { class: 'bz-hostctrl' }, [
+            UI.el('button', { class: 'btn btn-green', onclick: arm }, I18n.t('bz_arm')),
+            UI.el('button', { class: 'btn btn-ghost', onclick: () => ref.update({ phase: 'idle' }) }, I18n.t('bz_reset'))
+          ]));
+
+          const list = order(), mine = list.findIndex((b) => b.uid === me) + 1, live = room.phase === 'armed' && !mine;
+          root.appendChild(UI.el('div', { class: 'bz-buzz-wrap' }, [UI.el('button', {
+            class: 'bz-buzz big' + (live ? ' live' : '') + (mine ? ' done' : ''), disabled: live ? null : 'true', onclick: buzz
+          }, mine === 1 ? I18n.t('bz_first') : mine ? '#' + mine : I18n.t(live ? 'bz_press' : 'bz_waiting'))]));
+          root.appendChild(results(list, me));
+
+          const roster = UI.el('div', { class: 'bz-roster' }, [UI.el('div', { class: 'bz-roster-h' }, I18n.t('bz_players'))]);
+          Object.keys(room.players).sort((a, b) => room.players[a].localeCompare(room.players[b])).forEach((uid) => {
+            roster.appendChild(UI.el('div', { class: 'bz-rosrow' }, [
+              UI.el('span', null, room.players[uid] + (uid === room.hostUid ? ' (' + I18n.t('bz_host') + ')' : '')),
+              isHost() && uid !== me ? UI.el('button', { class: 'bz-kick', title: I18n.t('bz_kick'), onclick: () => ref.update({ ['players.' + uid]: FV.delete() }) }, '×') : null
+            ]));
+          });
+          root.appendChild(roster);
+          root.appendChild(UI.el('button', { class: 'bz-leave', onclick: lobby }, I18n.t('bz_leave')));
+        }
       }
 
       /* ----------------------- shared ----------------------- */
-      function results(order, hostUid, myName) {
+      function results(order, me) {
         const box = UI.el('div', { class: 'bz-results' });
         box.appendChild(UI.el('div', { class: 'bz-results-h' }, I18n.t('bz_results')));
         if (!order || !order.length) { box.appendChild(UI.el('div', { class: 'bz-empty' }, '—')); return box; }
         order.forEach((o, i) => {
-          box.appendChild(UI.el('div', { class: 'bz-resrow' + (i === 0 ? ' first' : '') + (myName && o.name === myName ? ' me' : '') }, [
+          box.appendChild(UI.el('div', { class: 'bz-resrow' + (i === 0 ? ' first' : '') + (o.uid === me ? ' me' : '') }, [
             UI.el('span', { class: 'bz-rank' }, String(i + 1)),
             UI.el('span', { class: 'bz-rname' }, o.name),
             UI.el('span', { class: 'bz-rms' }, (i === 0 ? '' : '+') + (i === 0 ? '0' : (o.ms - order[0].ms)) + ' ' + I18n.t('bz_ms'))
