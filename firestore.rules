@@ -39,15 +39,18 @@ service cloud.firestore {
     match /members/{id} {
       allow get: if signedIn() && (id == ph() || canRequests());
       allow list: if canRequests();
-      // A new user may create ONLY their own pending doc (no self-approve/admin)
-      allow create: if signedIn() && id == ph()
+      // A new user may create ONLY their own pending doc (no self-approve/admin).
+      // The legacy `approved` flag also grants access, so it must be absent.
+      allow create: if isAdmin() || (signedIn() && id == ph()
         && request.resource.data.status == 'pending'
+        && !('approved' in request.resource.data)
         && request.resource.data.get('admin', false) == false
-        && request.resource.data.get('perms', {}) == {};
+        && request.resource.data.get('perms', {}) == {});
       // Admin manages everyone; co-admin only pending docs and can't grant admin
       allow update: if isAdmin()
         || (canRequests() && resource.data.status == 'pending'
-            && request.resource.data.get('admin', false) == false);
+            && request.resource.data.get('admin', false) == false
+            && request.resource.data.get('perms', {}) == {});
       allow delete: if isAdmin()
         || (canRequests() && resource.data.status == 'pending')
         || (signedIn() && id == ph());   // in-app account deletion
@@ -248,6 +251,18 @@ service cloud.firestore {
               || tbl().practice == true
               || (key == 'deck' && tbl().hostUid == request.auth.uid));
         allow write: if approved();
+      }
+    }
+
+    // ---------- quiz buzzer rooms (native app) ----------
+    match /buzzer/{code} {
+      allow read, create, update: if approved();
+      allow delete: if approved() && (resource.data.hostUid == me() || isAdmin());
+      match /buzzes/{id} {
+        allow read: if approved();
+        allow create: if approved() && request.resource.data.uid == me();
+        allow delete: if approved()
+          && get(/databases/$(database)/documents/buzzer/$(code)).data.hostUid == me();
       }
     }
 

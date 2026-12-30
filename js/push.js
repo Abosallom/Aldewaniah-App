@@ -53,6 +53,7 @@
 
   /* Fan a notification out to other members (fire & forget). */
   async function notify(payload) {
+    if (window.BACKEND) return;   // our own server sees the message and notifies by itself
     try {
       const user = firebase.auth().currentUser;
       if (!user) return;

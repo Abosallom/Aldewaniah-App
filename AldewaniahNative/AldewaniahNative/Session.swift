@@ -90,6 +90,7 @@ final class Session: ObservableObject {
                 self.state = approved ? .approved : .pending
             }
             if approved {
+                self.set { PushService.shared.memberSignedIn(uid: self.uid) }
                 // private phone -> uid map (admin-read only), same as web auth.js
                 self.db.collection("uidmap").document(phone).setData(["uid": self.uid], merge: true)
                 // Self-register in the member directory (name synced from members)
@@ -169,6 +170,7 @@ final class Session: ObservableObject {
     }
 
     func signOut() {
+        PushService.shared.memberWillSignOut()
         try? Auth.auth().signOut()
         resetPhoneFlow()
     }

@@ -216,6 +216,7 @@
   // admin's app is closed. (First time, the admin must click FormSubmit's
   // one-time activation email.)
   function notifyJoin(name, phone) {
+    if (window.BACKEND) return;   // our own server notifies the admins; no third-party email
     try {
       const email = (window.CONTENT && CONTENT.contact && CONTENT.contact.email) || 'Aziz@aldewaniah.com';
       fetch('https://formsubmit.co/ajax/' + encodeURIComponent(email), {

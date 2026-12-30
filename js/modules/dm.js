@@ -15,7 +15,7 @@
      No phone numbers anywhere.
    =========================================================== */
 (function () {
-  const WORKER = 'https://aldewaniah-media.mulhaqdb.workers.dev';
+  const WORKER = window.BACKEND || 'https://aldewaniah-media.mulhaqdb.workers.dev';
   let unsubList = null, unsubThread = null, unsubBadge = null;
   let badgeTotal = 0, badgeFirst = true;
 

@@ -9,6 +9,7 @@ struct MainTabView: View {
     @EnvironmentObject var lang: Lang
     @State private var tab = 0
     @State private var showAI = false
+    @ObservedObject private var push = PushService.shared
 
     var body: some View {
         TabView(selection: $tab) {
@@ -36,10 +37,13 @@ struct MainTabView: View {
         .preferredColorScheme(.light)   // fixed light UI on cream — no white-on-cream text
         .overlay(alignment: .bottomTrailing) {
             if !session.isApproved {
-                // App-wide sign-in call to action for guests.
-                FloatingSignIn { session.showLogin = true }
-                    .padding(.trailing, 16).padding(.bottom, 62)
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                // Sign-in call to action for guests — only on Sections; Home and
+                // More already show a sign-in card (no duplicate buttons).
+                if tab == 2 {
+                    FloatingSignIn { session.showLogin = true }
+                        .padding(.trailing, 16).padding(.bottom, 62)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
             } else if tab != 1 {
                 // Members: AI assistant, hidden on the Chat tab (avoids the send button).
                 FloatingAIButton { showAI = true }
@@ -53,6 +57,17 @@ struct MainTabView: View {
                 }
         }
         .sheet(isPresented: $showAI) { AIAssistantView() }
+        // Tapped notification -> Chat tab. On a cold start the Chat tab only
+        // exists once membership resolves, so check again at that point.
+        .onAppear { openChatFromPush() }
+        .onChange(of: push.openTarget) { _, _ in openChatFromPush() }
+        .onChange(of: session.state) { _, _ in openChatFromPush() }
+    }
+}
+
+extension MainTabView {
+    private func openChatFromPush() {
+        if push.openTarget != nil, session.isApproved { tab = 1 }
     }
 }
 
@@ -155,7 +170,7 @@ struct SettingsView: View {
                             Text(initials(m.name))
                                 .font(Theme.font(20, weight: .bold)).foregroundStyle(.white)
                                 .frame(width: 56, height: 56).background(Theme.gold).clipShape(Circle())
-                            VStack(alignment: lang.isRTL ? .trailing : .leading, spacing: 3) {
+                            VStack(alignment: .leading, spacing: 3) {
                                 Text(m.name).font(Theme.font(19, weight: .bold)).foregroundStyle(Theme.navy)
                                 Text(m.admin ? lang.t2("مشرف", "Admin") : lang.t2("عضو", "Member"))
                                     .font(Theme.font(12, weight: .bold)).foregroundStyle(Theme.gold)

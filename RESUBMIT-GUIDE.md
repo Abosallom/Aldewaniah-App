@@ -3,7 +3,7 @@
 ## Apple's ACTUAL rejection (read 2026-07-03, submission dffa8303…)
 Reviewed July 2 on an iPad Air 11" (M3). Three issues — **none of them the web-wrapper concern**:
 1. **2.3.8 Placeholder icons** — build 1.0 shipped the Capacitor template's white placeholder icon. → **FIXED**: the real dallah icon is now in the iOS project (`AppIcon.appiconset`); it ships with the next archive.
-2. **2.1 Demo account failed** — Apple couldn't sign in with reviewer@aldewaniah.com / AppleSupport. → **YOU must verify this** (step 0 below).
+2. **2.1 Demo account failed** — Apple couldn't sign in with reviewer@aldewaniah.com / [password: App Store Connect → App Review] → **YOU must verify this** (step 0 below).
 3. **2.1(b) Business model questions** — they suspect paid content. → Answered in the reply **already drafted in the Resolution Center** (open the App Review page → Continue Draft).
 
 ## Already done in App Store Connect (2026-07-03)
@@ -13,7 +13,7 @@ Reviewed July 2 on an iPad Air 11" (M3). Three issues — **none of them the web
 
 ## Step 0 — verify the demo account (2 minutes, do this FIRST)
 1. Open https://app.aldewaniah.com → دخول الأعضاء → **البريد الإلكتروني / Email** tab.
-2. Sign in with reviewer@aldewaniah.com / **AppleSupport** (capital A, capital S, no spaces).
+2. Sign in with reviewer@aldewaniah.com / **[password: App Store Connect → App Review]**.
 3. If it works → done, go to step 1.
 4. If it fails: Firebase console → Authentication → Users → the reviewer row → ⋮ menu → **Reset password** won't help (no mailbox) — instead click the row's ⋮ → **Edit user** and set a new password (e.g. `Review2026!`), then tell Claude the new password so the ASC notes + draft reply get updated before sending.
 
@@ -44,7 +44,7 @@ by the group admin, which is why sign-in is required for most features.
 
 DEMO ACCOUNT (pre-approved member):
   Email: reviewer@aldewaniah.com
-  Password: AppleSupport
+  Password: [password: App Store Connect → App Review]
 Please use the EMAIL sign-in tab ("البريد الإلكتروني / Email").
 
 Member features to review after signing in:
@@ -75,7 +75,7 @@ build 1.1 (2):
    1-to-1 member messaging with official admin messages — alongside
    the existing native interactions (hold-to-record voice/video
    notes, offline support, haptics, full-screen chat).
-2. The demo account (reviewer@aldewaniah.com / AppleSupport, email
+2. The demo account (reviewer@aldewaniah.com / [password: App Store Connect → App Review] email
    sign-in) is pre-approved and exercises every member feature.
 3. In-app account deletion is available from the account panel
    (tap the member name in the header → حذف حسابي / Delete account).

@@ -88,11 +88,20 @@
     }
   });
 
+  // Left open past 6 AM? Start the new diwaniya day when the app is looked at
+  // again, so a check-in is never filed under yesterday.
+  let shownDay = null, unsubscribe = null;
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && shownDay && shownDay !== todayKey()) App.refresh();
+  });
+
   function checkinPage(view) {
     const db = Auth.getDb && Auth.getDb();
     const uid = (Auth.uid && Auth.uid()) || '';
     const name = ((Auth.member && Auth.member()) || {}).name || '';
     const day = todayKey();
+    shownDay = day;
+    if (unsubscribe) { unsubscribe(); unsubscribe = null; }   // drop the previous render's listener
     // Doc id is keyed by UID (one check-in per member per day). Phones are not
     // stored in check-ins — they are readable by all members.
     const docId = uid + '_' + day;
@@ -167,7 +176,7 @@
 
     if (db) {
       // live list of today's check-ins
-      db.collection(COLLECTION).where('day', '==', day).onSnapshot((snap) => {
+      unsubscribe = db.collection(COLLECTION).where('day', '==', day).onSnapshot((snap) => {
         const rows = [];
         mineIn = false;
         snap.forEach((d) => { const v = d.data(); if (d.id === docId) mineIn = !v.removed; if (!v.removed) rows.push(v); });

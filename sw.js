@@ -1,5 +1,5 @@
 /* Aldewaniah App — service worker (offline shell cache) */
-const CACHE = 'aldewaniah-v95';
+const CACHE = 'aldewaniah-v96';
 const ASSETS = [
   './',
   './index.html',
@@ -15,6 +15,7 @@ const ASSETS = [
   './privacy.html',
   './terms.html',
   './js/firebase-config.js',
+  './js/backend.js',
   './js/errlog.js',
   './js/auth.js',
   './js/install.js',

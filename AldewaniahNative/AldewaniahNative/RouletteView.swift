@@ -103,7 +103,7 @@ struct RouletteView: View {
     private var editor: some View {
         Card {
             Text(lang.t2("الخيارات", "Options"))
-                .font(Theme.font(16, weight: .bold)).frame(maxWidth: .infinity, alignment: lang.isRTL ? .trailing : .leading)
+                .font(Theme.font(16, weight: .bold)).frame(maxWidth: .infinity, alignment: .leading)
                 .foregroundStyle(Theme.navy)
             HStack {
                 TextField(lang.t2("اكتب خياراً…", "Type an option…"), text: $draft)

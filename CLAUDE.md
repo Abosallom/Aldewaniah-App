@@ -9,14 +9,24 @@ Two front-ends share ONE backend (Firebase project `aldewaniah-45158` + Cloudfla
 
 Theme (aldewaniah.com): cream #F5F0E6, navy #1A2744, maroon #722F37, gold #C2A050, ink #1D1E20. Font: Cairo (bundled in `AldewaniahNative/AldewaniahNative/Fonts/`, PostScript names `Cairo-Regular`/`Cairo-Bold`).
 
-## Current state (2026-07-15)
+## Current state (2026-12-30)
 
-- **App Store: version 1.2 (build 2) SUBMITTED, "Waiting for Review", release = MANUAL.** Bundle `com.aldewaniah.app`, App ID 6785237885, Team 84U5WFJU67 (individual acct, Apple ID abosallom911@gmail.com). Review takes ~24–48h.
-- TestFlight: build 1.2(2) already installed on Aziz's iPhone (internal group "Diwaniya Testers", auto-distribute ON).
-- **PENDING: verify member PHONE (SMS) login on the TestFlight build before releasing.** Reviewer uses email (reviewer@aldewaniah.com / AppleSupport) so review passes regardless.
-- **Not yet shipped (goes in 1.3):** Admin check-in log (`AttendanceLog.swift`, already coded + compiles).
+- **App Store: version 1.2 is LIVE** (since 2026-07-16). Bundle `com.aldewaniah.app`, App ID 6785237885, Team 84U5WFJU67 (individual acct, Apple ID abosallom911@gmail.com). It requires iOS 26.5 (an Xcode default nobody chose), so older iPhones can't install it.
+- **Version 1.3 (build 3) is prepared in code, NOT released:** minimum iOS 17, push notifications (`PushService.swift`), admin check-in log (`AttendanceLog.swift`), 6 AM check-in rollover fix, Arabic alignment fixes.
+- **Push needs the `aldewaniah-push` Cloudflare Worker, which is not deployed** (404 as of 2026-12-30). Steps: `SETUP-PUSH.md`. Until then sends fail silently.
+- `deploy.yml` publishes ONLY the listed site files; a new top-level web file must be added to its copy list.
+- The repo is PUBLIC: never write passwords or test codes in any file. Reviewer login is reviewer@aldewaniah.com; its password lives in App Store Connect → App Review.
+- `ios-release.yml` still builds the OLD Capacitor wrapper: don't run it for the native app.
 - Baloot GAME (web, ~4,600 lines) intentionally hidden from Sections — future native rebuild.
 - Buzzer/Members/everything else is native now; NO WebScreen fallbacks remain in normal flows except legacy routes.
+
+## Home server (server/) — replaces Firestore + Workers, NOT live yet (2026-12-30)
+
+- Runs on the owner's home PC, not the MacBook. Zero dependencies, Node 24+. Setup and go-live steps: `server/README.md`.
+- Private data lives in `~/AldewaniahData`, never in this public repo.
+- Web app: `js/backend.js` swaps `firebase.firestore()` for the server only when `window.BACKEND` is set (the server injects it). On GitHub Pages it does nothing.
+- Firebase stays for login (SMS) and push delivery only. `server/rules.js` mirrors `firestore.rules`; change both.
+- TODO: native app still uses Firestore directly; web buzzer still uses Firebase Realtime Database.
 
 ## Native app architecture (AldewaniahNative/)
 

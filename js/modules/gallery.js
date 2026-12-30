@@ -8,7 +8,7 @@
    check) — the bucket itself is private.
    =========================================================== */
 (function () {
-  const WORKER = 'https://aldewaniah-media.mulhaqdb.workers.dev';
+  const WORKER = window.BACKEND || 'https://aldewaniah-media.mulhaqdb.workers.dev';
   const MAX_BYTES = 100 * 1024 * 1024; // 100 MB
 
   async function authToken() {

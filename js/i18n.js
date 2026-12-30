@@ -34,6 +34,7 @@
 
   let lang = localStorage.getItem(STORE_KEY) || 'ar';
   const listeners = [];
+  let applied = false;   // has apply() painted the static [data-i18n] labels yet?
 
   const I18n = {
     get lang() { return lang; },
@@ -51,6 +52,9 @@
       Object.keys(strings).forEach((lng) => {
         dict[lng] = Object.assign(dict[lng] || {}, strings[lng]);
       });
+      // Scripts that load after App.start() (auth.js, …) register their strings
+      // late; repaint so static labels never stay stuck on a raw key.
+      if (applied) this.apply();
     },
 
     set(next) {
@@ -64,6 +68,7 @@
     onChange(fn) { listeners.push(fn); },
 
     apply() {
+      applied = true;
       document.documentElement.lang = lang;
       document.documentElement.dir = this.dir;
       document.querySelectorAll('[data-i18n]').forEach((el) => {

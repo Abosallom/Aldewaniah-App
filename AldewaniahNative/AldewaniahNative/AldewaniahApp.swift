@@ -6,6 +6,7 @@
 import SwiftUI
 import FirebaseCore
 import FirebaseAuth
+import FirebaseMessaging
 import UIKit
 import UserNotifications
 
@@ -14,6 +15,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         FirebaseApp.configure()   // configure FIRST so Auth (+ its APNs token manager) exists
         AppTheme.configure()      // Cairo tab/nav bars + brand tint
+        PushService.shared.configure()
         #if targetEnvironment(simulator)
         // Simulator has no APNs; let Firebase test numbers verify without a push.
         Auth.auth().settings?.isAppVerificationDisabledForTesting = true
@@ -33,6 +35,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     // Forward the APNs token to Firebase Auth (needed for phone verification).
     func application(_ application: UIApplication,
                      didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        Messaging.messaging().apnsToken = deviceToken   // chat / DM notifications
         #if DEBUG
         Auth.auth().setAPNSToken(deviceToken, type: .sandbox)
         #else

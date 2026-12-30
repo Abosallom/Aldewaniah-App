@@ -8,7 +8,7 @@
    =========================================================== */
 (function () {
   let unsub = null;
-  const WORKER = 'https://aldewaniah-media.mulhaqdb.workers.dev';
+  const WORKER = window.BACKEND || 'https://aldewaniah-media.mulhaqdb.workers.dev';
   async function authToken() {
     try { const u = firebase.auth().currentUser; return u ? await u.getIdToken() : null; } catch (e) { return null; }
   }

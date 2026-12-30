@@ -5,7 +5,7 @@
    app-improvement suggestion straight to the admin.
    =========================================================== */
 (function () {
-  const AI_WORKER = 'https://aldewaniah-ai.mulhaqdb.workers.dev';
+  const AI_WORKER = window.BACKEND || 'https://aldewaniah-ai.mulhaqdb.workers.dev';
 
   I18n.extend({
     ar: {

@@ -55,7 +55,7 @@ What's new in Aldewaniah:
 ### App Review notes (already saved on the current submission — reuse for future ones)
 
 - Private, invite-only app for one social group (a Gulf *diwaniya*). 100% free, no IAP.
-- **Demo account** (use the EMAIL sign-in tab): `reviewer@aldewaniah.com` / `AppleSupport`
+- **Demo account** (use the EMAIL sign-in tab): `reviewer@aldewaniah.com` / `[password: App Store Connect → App Review]`
 - The Baloot card game is **free, single-player vs AI or private among members — no gambling, no wagering, no real money, no purchases.**
 
 ---
@@ -171,4 +171,4 @@ What's new in Aldewaniah:
 - **Repo:** Abosallom/Aldewaniah-App · deploy = **GitHub Actions** (`.github/workflows/deploy.yml`).
 - **How to ship a web update:** commit → push (GitHub Desktop) → the Actions workflow deploys automatically. The service-worker cache version (`aldewaniah-vNN` in `sw.js`) must be bumped each change.
 - **How to ship an iOS update:** run `mobile/sync-web.sh` to copy the latest web files in, bump the build number in Xcode, Archive → Distribute → App Store Connect, then attach the build and submit in ASC.
-- **Demo login for App Review:** `reviewer@aldewaniah.com` / `AppleSupport` (email tab).
+- **Demo login for App Review:** `reviewer@aldewaniah.com` / `[password: App Store Connect → App Review]` (email tab).

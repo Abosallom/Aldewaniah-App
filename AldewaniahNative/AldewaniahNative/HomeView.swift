@@ -54,7 +54,9 @@ final class HomeVM: ObservableObject {
     }
 
     func start(uid: String, name: String) {
-        guard !started else { return }
+        // Already running — unless the 6 AM rollover passed while the app was left
+        // open (a check-in would be filed under yesterday) or the member changed.
+        if started, uid == self.uid, day == Self.todayKey() { return }
         started = true
         self.uid = uid
         self.name = name
@@ -96,7 +98,7 @@ final class HomeVM: ObservableObject {
     func stop() { listener?.remove(); listener = nil; started = false }
 
     func checkIn() {
-        guard !busy else { return }
+        guard !busy, !docId.isEmpty else { return }
         set { self.errorText = nil }
         if geoEnabled, let gLat = geoLat, let gLng = geoLng {
             set { self.busy = true }
@@ -139,6 +141,7 @@ struct HomeView: View {
     @EnvironmentObject var session: Session
     @EnvironmentObject var lang: Lang
     @StateObject private var vm = HomeVM()
+    @Environment(\.scenePhase) private var scenePhase
 
     private var timeFmt: DateFormatter {
         Fmt.localized("HH:mm", lang.code == "ar" ? "ar" : "en_GB")
@@ -183,14 +186,14 @@ struct HomeView: View {
                 Card {
                     Text(lang.t("home_checkin_title"))
                         .font(Theme.font(19, weight: .bold))
-                        .frame(maxWidth: .infinity, alignment: lang.isRTL ? .trailing : .leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .foregroundStyle(Theme.text)
 
                     if vm.geoActive {
                         Text("📍 \(lang.t("home_loc_req"))" + (vm.geoLabel.map { " — \($0)" } ?? "") + " · \(vm.geoRadiusM) m")
                             .font(Theme.font(12))
                             .foregroundStyle(Theme.muted)
-                            .frame(maxWidth: .infinity, alignment: lang.isRTL ? .trailing : .leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
                     if vm.mineIn {
@@ -221,7 +224,7 @@ struct HomeView: View {
                 Card {
                     Text("\(lang.t("home_today")) · \(vm.attendees.count)")
                         .font(Theme.font(16, weight: .bold))
-                        .frame(maxWidth: .infinity, alignment: lang.isRTL ? .trailing : .leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .foregroundStyle(Theme.navy)
 
                     if vm.attendees.isEmpty {
@@ -255,8 +258,16 @@ struct HomeView: View {
             .padding(16)
         }
         .background(Theme.bg)
-        .onAppear { if session.isApproved { vm.start(uid: session.uid, name: session.member?.name ?? "") } }
+        .onAppear { sync() }
         .onDisappear { vm.stop() }
+        .onChange(of: session.state) { _, _ in sync() }          // signed in/out while Home is open
+        .onChange(of: scenePhase) { _, p in if p == .active { sync() } }
+    }
+
+    /// Follow the signed-in member and today's diwaniya day.
+    private func sync() {
+        if session.isApproved { vm.start(uid: session.uid, name: session.member?.name ?? "") }
+        else { vm.stop() }
     }
 
     private func initials(_ name: String) -> String {

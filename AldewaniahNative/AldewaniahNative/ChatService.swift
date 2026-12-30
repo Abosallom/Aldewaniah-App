@@ -161,7 +161,13 @@ final class ChatService: ObservableObject {
         var doc: [String: Any] = ["text": "", "name": name, "uid": uid,
                                   "at": FieldValue.serverTimestamp()]
         payload.forEach { doc[$0.key] = $0.value }
-        db.collection("messages").addDocument(data: doc)
+        let text = doc["text"] as? String ?? ""
+        let preview = !text.isEmpty ? text
+            : doc["imageKey"] != nil ? "📷 صورة"
+            : doc["audioKey"] != nil ? "🎤 رسالة صوتية" : "🎥 فيديو"
+        db.collection("messages").addDocument(data: doc) { err in
+            if err == nil { PushService.shared.notifyGroup(from: name, preview: preview) }
+        }
     }
 
     // MARK: - Moderation / admin

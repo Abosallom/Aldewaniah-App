@@ -21,6 +21,7 @@ struct ChatView: View {
     @State private var showVideo = false
     @State private var cancelHint = false
     @State private var privateMode = false
+    @ObservedObject private var push = PushService.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -34,8 +35,10 @@ struct ChatView: View {
             }
         }
         .background(Theme.bg)
-        .onAppear { chat.start() }
-        .onDisappear { chat.stop() }
+        .onAppear { chat.start(); openFromPush(); push.visible = privateMode ? .direct : .group }
+        .onDisappear { chat.stop(); push.visible = nil }
+        .onChange(of: privateMode) { _, dm in push.visible = dm ? .direct : .group }
+        .onChange(of: push.openTarget) { _, _ in openFromPush() }
         .sheet(item: sheetURL) { wrap in MediaSheet(url: wrap.url) }
         .fullScreenCover(item: lightboxWrap) { wrap in
             ImageLightbox(url: wrap.url) { lightbox = nil }
@@ -59,6 +62,13 @@ struct ChatView: View {
                 Button(lang.t2("إلغاء", "Cancel"), role: .cancel) {}
             }
         }
+    }
+
+    /// A tapped notification opens the matching side: group or private.
+    private func openFromPush() {
+        guard let target = push.openTarget else { return }
+        privateMode = target == .direct
+        push.openTarget = nil
     }
 
     private var header: some View {
@@ -273,7 +283,7 @@ private struct MessageRow: View {
             if !m.text.isEmpty {
                 Text(m.text).font(Theme.font(15))
                     .foregroundStyle(mine ? .white : Theme.text)
-                    .multilineTextAlignment(isRTL ? .trailing : .leading)
+                    .multilineTextAlignment(.leading)
             }
             Text(time).font(Theme.font(10))
                 .foregroundStyle(mine ? Color.white.opacity(0.7) : Theme.muted)

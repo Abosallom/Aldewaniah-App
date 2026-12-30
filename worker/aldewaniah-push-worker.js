@@ -168,11 +168,13 @@ async function deleteStaleToken(env, gTok, uid, badToken) {
 }
 
 /* ---------- FCM v1 send ---------- */
-async function sendPush(env, gTok, target, title, body, link, tag) {
+async function sendPush(env, gTok, target, title, body, link, tag, kind) {
   const msg = {
     message: {
       token: target.token,
       notification: { title, body },
+      data: { kind },                       // native app: which chat to open on tap
+      apns: { payload: { aps: { sound: 'default', 'thread-id': tag || 'aldewaniah' } } },
       webpush: {
         headers: { TTL: '3600' },
         notification: { tag: tag || 'aldewaniah', icon: APP_LINK + '/assets/icon-192.png',
@@ -204,7 +206,7 @@ export default {
       const member = await verifyMember(request, env);
       if (!member) return json({ error: 'unauthorized' }, 401, cors);
       let p; try { p = await request.json(); } catch (e) { return json({ error: 'bad json' }, 400, cors); }
-      const kind = p.kind || 'chat';
+      const kind = ['chat', 'dm', 'announce'].includes(p.kind) ? p.kind : 'chat';
       const body = String(p.body || '').slice(0, 140);
       if (!body) return json({ error: 'empty' }, 400, cors);
       const title = String(p.title || 'الديوانية').slice(0, 60);
@@ -225,7 +227,7 @@ export default {
       let sent = 0;
       // send in parallel, capped
       const results = await Promise.all(targets.slice(0, 200).map((t) =>
-        sendPush(env, gTok, t, title, body, link, tag).catch(() => false)));
+        sendPush(env, gTok, t, title, body, link, tag, kind).catch(() => false)));
       results.forEach((ok) => { if (ok) sent++; });
       return json({ ok: true, sent, targets: targets.length }, 200, cors);
     }

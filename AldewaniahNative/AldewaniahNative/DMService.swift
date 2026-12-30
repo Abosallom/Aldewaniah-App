@@ -193,7 +193,12 @@ final class DMService: ObservableObject {
         payload.forEach { msg[$0.key] = $0.value }
         if asAdmin { msg["admin"] = true }
         let ref = db.collection("dms").document(tid)
-        ref.collection("msgs").addDocument(data: msg)
+        let text = msg["text"] as? String ?? ""
+        ref.collection("msgs").addDocument(data: msg) { err in
+            if err == nil {
+                PushService.shared.notifyDirect(to: other, from: myName, preview: text.isEmpty ? "📷 صورة" : text)
+            }
+        }
         var meta: [String: Any] = [
             "members": [myUid, other].sorted(),
             "names": [myUid: myName],
