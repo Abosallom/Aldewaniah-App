@@ -126,8 +126,13 @@ final class Session: ObservableObject {
     // MARK: - Phone (SMS) login
 
     /// Normalise a Saudi local number (e.g. "0555…", "555…") to E.164 "+9665…".
+    /// Only the digits, as 0-9. An Arabic keyboard types ٠-٩, which Firebase refuses.
+    static func latinDigits(_ raw: String) -> String {
+        raw.compactMap(\.wholeNumberValue).filter { $0 < 10 }.map(String.init).joined()
+    }
+
     static func e164(_ raw: String) -> String {
-        var digits = raw.filter(\.isNumber)
+        var digits = latinDigits(raw)
         if digits.hasPrefix("00966") { digits = String(digits.dropFirst(5)) }
         else if digits.hasPrefix("966") { digits = String(digits.dropFirst(3)) }
         if digits.hasPrefix("0") { digits = String(digits.dropFirst()) }
@@ -160,11 +165,34 @@ final class Session: ObservableObject {
                     self.verificationID = vid
                     self.codeSent = true
                 } else {
-                    self.signInError = Lang.shared.t("phone_err")
+                    self.signInError = Self.sendCodeMessage(error)
                 }
             }
         }
         #endif
+    }
+
+    /// Says what actually went wrong. Only a bad number should ask the member to check the number.
+    static func sendCodeMessage(_ error: Error?) -> String {
+        let l = Lang.shared
+        guard let e = error as NSError? else { return l.t("phone_err") }
+        // Reasons the SDK has no code for (no billing account, blocked country) arrive as text inside the error.
+        let details = "\(e.userInfo) \(e.userInfo[NSUnderlyingErrorKey] ?? "")"
+        if details.contains("BILLING_NOT_ENABLED") {
+            return l.t2("خدمة الرسائل متوقفة حالياً. تواصل مع المشرف أو ادخل بالبريد.",
+                        "Text messages are switched off right now. Contact the admin or sign in by email.")
+        }
+        switch AuthErrorCode(rawValue: e.code) {
+        case .invalidPhoneNumber, .missingPhoneNumber: return l.t("phone_err")
+        case .networkError:
+            return l.t2("لا يوجد اتصال بالإنترنت، حاول مرة أخرى.", "No internet connection, try again.")
+        case .quotaExceeded, .tooManyRequests:
+            return l.t2("طلبات كثيرة على الرموز. حاول بعد بضع ساعات أو ادخل بالبريد.",
+                        "Too many code requests. Try again in a few hours or sign in by email.")
+        default:
+            return l.t2("تعذّر إرسال الرمز، حاول لاحقاً أو ادخل بالبريد", "Couldn't send the code. Try later or sign in by email")
+                + " (\(e.code))"
+        }
     }
 
     /// Confirm the 6-digit code and sign in.
@@ -172,7 +200,7 @@ final class Session: ObservableObject {
         guard let vid = verificationID else { return }
         set { self.signInError = nil }
         let cred = PhoneAuthProvider.provider().credential(withVerificationID: vid,
-                                                           verificationCode: code.filter(\.isNumber))
+                                                           verificationCode: Self.latinDigits(code))
         Auth.auth().signIn(with: cred) { [weak self] _, error in
             if error != nil { self?.set { self?.signInError = Lang.shared.t("code_err") } }
         }

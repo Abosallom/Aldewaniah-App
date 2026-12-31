@@ -1,0 +1,32 @@
+# Runs the real Linux setup on a throwaway ARM machine, so the script is proven before it touches a live server.
+name: Server on Linux
+on:
+  push:
+    branches: [main]
+    paths: ['server/**', '.github/workflows/server-linux.yml']
+permissions:
+  contents: read
+jobs:
+  setup:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up, exactly as on the real server
+        run: sudo bash server/setup-linux.sh
+      - name: Server tests on this machine
+        run: node --test --test-force-exit server/test/*.test.js
+      - name: Run it a second time, then check restart and privacy
+        run: |
+          sudo bash server/setup-linux.sh
+          sudo systemctl kill -s KILL aldewaniah; sleep 8
+          curl -fsS http://127.0.0.1:8787/health
+          curl -fsS -o /dev/null -w 'website %{http_code}\n' http://127.0.0.1:8787/
+          test "$(sudo stat -c '%a %U' /var/lib/aldewaniah)" = "700 aldewaniah"
+          ! ss -tln | grep -E '(0\.0\.0\.0|\*|\[::\]):(8787|11434)'
+      - name: Assistant speed with two processor cores, in Arabic
+        run: |
+          sudo systemctl set-property --runtime ollama.service CPUQuota=200%
+          for i in 1 2; do curl -s http://127.0.0.1:11434/api/chat -d '{"model":"gemma4:e2b","stream":false,"think":false,"options":{"num_predict":220,"num_thread":2},"messages":[{"role":"user","content":"كيف أحسب نتيجة البلوت؟ أجب باختصار."}]}' \
+            | python3 -c 'import json,sys; d=json.load(sys.stdin); print(round(d["eval_count"]/d["eval_duration"]*1e9,1),"tokens/s, total",round(d["total_duration"]/1e9,1),"s, load",round(d["load_duration"]/1e9,1),"s\n",d["message"]["content"])'; done
+          free -m

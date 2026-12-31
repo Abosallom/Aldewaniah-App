@@ -33,6 +33,10 @@
       auth_code: 'رمز التحقق', auth_verify: 'تأكيد',
       auth_sent: 'أرسلنا رمز تحقق إلى جوالك',
       auth_bad_code: 'الرمز غير صحيح، حاول مرة أخرى',
+      auth_sms_off: 'خدمة الرسائل متوقفة حالياً. تواصل مع المشرف أو ادخل بالبريد.',
+      auth_sms_many: 'طلبات كثيرة على الرموز. حاول بعد بضع ساعات أو ادخل بالبريد.',
+      auth_sms_number: 'رقم الجوال غير صحيح',
+      auth_sms_fail: 'تعذّر إرسال الرمز، حاول لاحقاً أو ادخل بالبريد',
       auth_welcome: 'حياك الله', auth_disabled: 'لم يتم إعداد تسجيل الدخول بعد',
       auth_name: 'الاسم', auth_name_q: 'أدخل اسمك لطلب الانضمام',
       auth_submit_req: 'إرسال طلب الانضمام',
@@ -60,6 +64,10 @@
       auth_code: 'Verification code', auth_verify: 'Verify',
       auth_sent: 'We sent a code to your phone',
       auth_bad_code: 'Incorrect code, please try again',
+      auth_sms_off: 'Text messages are switched off right now. Contact the admin or sign in by email.',
+      auth_sms_many: 'Too many code requests. Try again in a few hours or sign in by email.',
+      auth_sms_number: 'That phone number is not valid',
+      auth_sms_fail: "Couldn't send the code. Try later or sign in by email",
       auth_welcome: 'Welcome', auth_disabled: 'Login is not set up yet',
       auth_name: 'Name', auth_name_q: 'Enter your name to request to join',
       auth_submit_req: 'Send join request',
@@ -85,8 +93,20 @@
     return c && c.apiKey && c.apiKey.indexOf('PASTE') === -1;
   }
 
+  // An Arabic keyboard types ٠-٩ (or ۰-۹); Firebase only accepts 0-9.
+  const latinDigits = (s) => (s || '').replace(/[٠-٩۰-۹]/g, (d) => d.charCodeAt(0) & 15);
+
+  // Say what actually went wrong; the raw Firebase text is English and technical.
+  function sendCodeMessage(e) {
+    const about = ((e && e.code) || '') + ' ' + ((e && e.message) || '');
+    if (/billing-not-enabled|BILLING_NOT_ENABLED/.test(about)) return I18n.t('auth_sms_off');
+    if (/quota-exceeded|too-many-requests/.test(about)) return I18n.t('auth_sms_many');
+    if (/invalid-phone-number|missing-phone-number/.test(about)) return I18n.t('auth_sms_number');
+    return I18n.t('auth_sms_fail') + (e && e.code ? ' (' + e.code + ')' : '');
+  }
+
   function normalizePhone(raw) {
-    let p = (raw || '').replace(/[\s-()]/g, '');
+    let p = latinDigits(raw).replace(/[\s-()]/g, '');
     if (p.startsWith('00')) p = '+' + p.slice(2);
     if (p.startsWith('966')) p = '+' + p;
     if (!p.startsWith('+')) {
@@ -366,7 +386,7 @@
         confirmation = await startPhoneVerification(phone);
         codeStep(body, close, phone);
       } catch (e) {
-        err.textContent = e.message || 'Error';
+        err.textContent = sendCodeMessage(e);
         btn.disabled = false; btn.textContent = I18n.t('auth_send');
         cleanupRecaptcha();
       }
@@ -395,7 +415,7 @@
       err.textContent = '';
       btn.disabled = true; btn.textContent = '…';
       try {
-        const cred = await confirmation.confirm(input.value.trim());
+        const cred = await confirmation.confirm(latinDigits(input.value).trim());
         const status = await resolve(cred.user.phoneNumber);
         if (status === 'approved' || status === 'pending') {
           // already known member or pending request

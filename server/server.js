@@ -15,13 +15,16 @@ const makePush = require('./push');
 
 const DEFAULTS = {
   port: 8787,
-  host: '127.0.0.1',                      // only this PC; the tunnel brings members in
+  host: '127.0.0.1',                      // only this machine; the tunnel brings members in
   project: 'aldewaniah-45158',
   site: 'https://app.aldewaniah.com',
   origins: ['https://app.aldewaniah.com'],
   webRoot: path.join(__dirname, '..'),
-  aiUrl: 'http://127.0.0.1:11434',        // Ollama on this PC
+  aiUrl: 'http://127.0.0.1:11434',        // Ollama on this machine
   aiModel: 'gemma4:12b',
+  aiTokens: 700,                          // longest answer; lower it on a machine without a graphics card
+  aiSeconds: 90,                          // give up after this long
+  aiKeep: '30m',                          // how long the model stays in memory; -1 = always
   oldMedia: 'https://aldewaniah-media.mulhaqdb.workers.dev',
   keepBackups: 14,
 };
@@ -131,8 +134,8 @@ function createApp(options = {}) {
     if (!history.length) throw fail('invalid-argument', 'no message');
     let reply = '';
     try {
-      const r = await fetch(cfg.aiUrl + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(90000),
-        body: JSON.stringify({ model: cfg.aiModel, stream: false, think: false, keep_alive: '30m', options: { num_predict: 700 },
+      const r = await fetch(cfg.aiUrl + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(cfg.aiSeconds * 1000),
+        body: JSON.stringify({ model: cfg.aiModel, stream: false, think: false, keep_alive: cfg.aiKeep, options: { num_predict: cfg.aiTokens },
           messages: [{ role: 'system', content: AI_PROMPT }, ...history] }) });
       if (r.ok) reply = ((await r.json()).message || {}).content || '';
       else log('ai:', r.status, (await r.text()).slice(0, 200));

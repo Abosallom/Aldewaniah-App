@@ -1,4 +1,4 @@
-# Aldewaniah home server
+# Aldewaniah server
 
 One program that replaces Firestore, the three Cloudflare Workers and GitHub Pages:
 website, database, live updates, photos, notifications, AI assistant and daily backups.
@@ -8,12 +8,33 @@ It needs Node.js 24 or newer and nothing else.
 |---|---|
 | Firebase login | Sends the SMS codes. Accounts stay as they are. |
 | Apple/Google push | Phones only accept notifications from them. |
-| Cloudflare Tunnel | Gives the PC a safe public address without opening the router. |
+| Cloudflare Tunnel | Gives the server a safe public address without opening any door to it. |
 
 Everything private lives in one folder **outside this public repo**: `AldewaniahData` in the
 user's home folder (`aldewaniah.db`, `media/`, `backups/`, `service-account.json`, `config.json`).
 
-## Set up the PC (Windows)
+## Set up on Oracle's free server in Saudi Arabia (the plan since 2026-12-31)
+Free limits checked that day: 2 ARM cores, 12 GB memory, 200 GB disk, 10 TB traffic a month, only in the
+**home region** picked at sign-up (Riyadh `me-riyadh-1` or Jeddah `me-jeddah-1`), which can't be changed later.
+1. The owner opens the Oracle Cloud account (it asks for a phone and a card) and picks the home region.
+2. Compute → Create instance: image **Ubuntu 24.04**, shape **VM.Standard.A1.Flex**, 2 OCPU, 12 GB, boot volume 100 GB,
+   and save the SSH key. "Out of host capacity" means no free machine right now: try again later.
+3. On the server: `curl -fsSLO https://raw.githubusercontent.com/Abosallom/Aldewaniah-App/main/server/setup-linux.sh && sudo bash setup-linux.sh`
+   It installs everything, starts the server at every boot, and never touches existing data. Run it again to update.
+
+### After the setup
+The data folder is `/var/lib/aldewaniah`. Then follow the Windows steps below from step 3, with these differences:
+- Put the key at `/var/lib/aldewaniah/service-account.json` and give it to the server: `sudo chown aldewaniah: <file> && sudo chmod 600 <file>`.
+- Commands run as the server's user: `sudo -u aldewaniah ALDEWANIAH_DATA=/var/lib/aldewaniah node /opt/aldewaniah/server/import.js`.
+- Start, stop, read the log: `sudo systemctl start|stop aldewaniah`, `journalctl -u aldewaniah`.
+- The tunnel: `sudo cloudflared service install <token from the Cloudflare dashboard>`. No port needs opening in Oracle.
+- **Keep a copy elsewhere.** Oracle can take back a free server it finds idle (under 20% processor, network and memory for
+  7 days; the assistant's model staying in memory should keep it above that) or change the free limits, as it did in August 2026.
+  Copy `backups/` and `media/` to the home PC every day.
+
+The assistant has no graphics card there, so it uses a small model (`gemma4:e2b`) with short answers.
+
+## Set up a Windows PC instead
 1. Install **Node.js** (24 or newer), **Git** and **Ollama**. In a terminal: `ollama pull gemma4:12b` (about 8 GB).
 2. Get the project: `git clone https://github.com/Abosallom/Aldewaniah-App.git`
 3. Firebase console → Project settings → Service accounts → **Generate new private key**. Save the file as
@@ -41,13 +62,14 @@ older versions stop working at step 2. Best done in the morning, when the diwani
 on the PC in between stays on the PC. Never use `--replace` after going live (it does save a backup first).
 
 ## Backups
-A copy of the database is saved daily in `backups/` (last 14 kept). It is on the same PC, so also sync
-`AldewaniahData` to an external drive. `media/` is not included in the daily copy.
+A copy of the database is saved daily in `backups/` (last 14 kept). It is on the same machine, so also copy
+the data folder somewhere else. `media/` is not included in the daily copy.
 
-## Settings (`AldewaniahData/config.json`, optional)
-`{ "port": 8787, "aiModel": "gemma4:12b", "site": "https://app.aldewaniah.com", "keepBackups": 14 }`
+## Settings (`config.json` in the data folder, optional)
+`{ "port": 8787, "aiModel": "gemma4:12b", "aiTokens": 700, "aiSeconds": 90, "aiKeep": "30m", "site": "https://app.aldewaniah.com", "keepBackups": 14 }`
 
 ## Tests
+- The Linux setup runs for real on a throwaway ARM machine after every change here (GitHub → Actions → Server on Linux).
 - Server and website connector: `node --test --test-force-exit server/test/*.test.js`
 - iPhone app: run `node server/test/native-host.js`; it prints an address and login tokens for made-up members. Then
   `xcodebuild test` with `TEST_RUNNER_HOME_SERVER=<base>` and `TEST_RUNNER_HOME_TOKEN=<sara>`, plus `TEST_RUNNER_HOME_ADMIN=<admin>`

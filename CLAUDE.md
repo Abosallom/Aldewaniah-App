@@ -22,7 +22,7 @@ Theme (aldewaniah.com): cream #F5F0E6, navy #1A2744, maroon #722F37, gold #C2A05
 
 ## Home server (server/) — replaces Firestore + Workers, NOT live yet (2026-12-30)
 
-- Runs on the owner's home PC, not the MacBook. Zero dependencies, Node 24+. Setup and go-live steps: `server/README.md`.
+- Aziz's choice (2026-12-31): host it free in Saudi Arabia (Oracle Always Free, Riyadh or Jeddah) with a small AI model; the home-PC setup is kept as an alternative. Zero dependencies, Node 24+. Setup (`server/setup-linux.sh`) and go-live steps: `server/README.md`.
 - Private data lives in `~/AldewaniahData`, never in this public repo.
 - Web app: `js/backend.js` swaps `firebase.firestore()` for the server only when `window.BACKEND` is set (the server injects it). On GitHub Pages it does nothing.
 - Firebase stays for login (SMS) and push delivery only. `server/rules.js` mirrors `firestore.rules`; change both.
@@ -43,6 +43,8 @@ Theme (aldewaniah.com): cream #F5F0E6, navy #1A2744, maroon #722F37, gold #C2A05
 - Swift gotchas hit repeatedly: services exposing model types via @Published must be `fileprivate` (not `private`); `import Combine` needed for ObservableObject+@Published; Firestore completion closures take 2 args `{ snap, _ in }`.
 
 ## Firebase / signing facts
+
+- **SMS codes need a billing account on the Firebase project** (Google's rule since September 2024); on 2026-12-31 the project was still on the free Spark plan. Saudi Arabia is the only allowed SMS region.
 
 - iOS Firebase app for `com.aldewaniah.app`: GOOGLE_APP_ID `1:1002479285436:ios:ddb1cf4d58d2559c3cccb9`. Phone-auth callback URL scheme in Info.plist CFBundleURLTypes must be `app-` + GOOGLE_APP_ID with `:`→`-` (already set). No OAuth client (no REVERSED_CLIENT_ID) — by design.
 - APNs auth key `AuthKey_QLVF44MWFP.p8` (Key ID QLVF44MWFP) uploaded to Firebase Cloud Messaging for BOTH dev+prod slots of the com.aldewaniah.app Firebase app.
