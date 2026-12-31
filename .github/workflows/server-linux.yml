@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Set up, exactly as on the real server
         run: sudo bash server/setup-linux.sh
       - name: Server tests on this machine
@@ -26,6 +26,7 @@ jobs:
           ! ss -tln | grep -E '(0\.0\.0\.0|\*|\[::\]):(8787|11434)'
       - name: Assistant speed with two processor cores, in Arabic
         run: |
+          ollama list | grep gemma4:e2b
           sudo systemctl set-property --runtime ollama.service CPUQuota=200%
           for i in 1 2; do curl -s http://127.0.0.1:11434/api/chat -d '{"model":"gemma4:e2b","stream":false,"think":false,"options":{"num_predict":220,"num_thread":2},"messages":[{"role":"user","content":"كيف أحسب نتيجة البلوت؟ أجب باختصار."}]}' \
             | python3 -c 'import json,sys; d=json.load(sys.stdin); print(round(d["eval_count"]/d["eval_duration"]*1e9,1),"tokens/s, total",round(d["total_duration"]/1e9,1),"s, load",round(d["load_duration"]/1e9,1),"s\n",d["message"]["content"])'; done

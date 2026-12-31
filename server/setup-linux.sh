@@ -55,8 +55,9 @@ systemctl daemon-reload; systemctl enable -q aldewaniah; systemctl restart aldew
 
 echo "== 4/5 the assistant (Ollama, $MODEL)"
 command -v ollama >/dev/null || curl -fsSL https://ollama.com/install.sh | sh
+systemctl enable -q --now ollama   # its installer skips this when the machine has only just started
 for _ in $(seq 30); do curl -fs http://127.0.0.1:11434/api/version >/dev/null && break; sleep 1; done
-ollama pull "$MODEL" >/dev/null 2>&1 || echo "Could not download the model; everything else still works. Later: ollama pull $MODEL"
+ollama pull "$MODEL" > /tmp/ollama-pull.log 2>&1 || { tail -c 400 /tmp/ollama-pull.log; echo; echo "Could not download the model; everything else still works. Later: ollama pull $MODEL"; }
 
 echo "== 5/5 Cloudflare Tunnel program"
 if ! command -v cloudflared >/dev/null; then
