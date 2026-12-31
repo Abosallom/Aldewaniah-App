@@ -22,7 +22,7 @@ Theme (aldewaniah.com): cream #F5F0E6, navy #1A2744, maroon #722F37, gold #C2A05
 
 ## Home server (server/) — replaces Firestore + Workers, NOT live yet (2026-12-30)
 
-- Aziz's choice (2026-12-31): host it free in Saudi Arabia (Oracle Always Free, Riyadh or Jeddah) with a small AI model; the home-PC setup is kept as an alternative. Zero dependencies, Node 24+. Setup (`server/setup-linux.sh`) and go-live steps: `server/README.md`.
+- Aziz's choice (2026-12-31): move everything to Oracle Always Free in Saudi Arabia (app, data, small AI model) plus the home PC (strong AI, hourly copy of the data, later the smart devices). Login codes stay by SMS through Firebase; WhatsApp is also fine with them. Zero dependencies, Node 24+. Setup (`server/setup-linux.sh`) and go-live steps: `server/README.md`.
 - Private data lives in `~/AldewaniahData`, never in this public repo.
 - Web app: `js/backend.js` swaps `firebase.firestore()` for the server only when `window.BACKEND` is set (the server injects it). On GitHub Pages it does nothing.
 - Firebase stays for login (SMS) and push delivery only. `server/rules.js` mirrors `firestore.rules`; change both.
