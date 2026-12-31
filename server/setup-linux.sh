@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Sets up the Aldewaniah server on a fresh Ubuntu 24.04 machine (made for Oracle's free ARM server).
 # Run:  sudo bash setup-linux.sh        Safe to run again: it then updates the app and keeps all data.
+# To link the home PC:  sudo PC_KEY="ssh-ed25519 AAAA... home-pc" bash setup-linux.sh
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "Run it with sudo."; exit 1; }
 REPO=${REPO:-https://github.com/Abosallom/Aldewaniah-App.git}
@@ -31,6 +32,14 @@ if [ ! -f "$DATA/config.json" ]; then
   # Short answers and a model that stays loaded: this machine has no graphics card.
   echo "{ \"aiModel\": \"$MODEL\", \"aiTokens\": 220, \"aiSeconds\": 85, \"aiKeep\": -1 }" > "$DATA/config.json"
   chown aldewaniah:aldewaniah "$DATA/config.json"
+fi
+if [ -n "${PC_KEY:-}" ]; then
+  # The PC may only lend its AI (11435) and reach the server's own port. No shell, no files, nothing else.
+  id pclink >/dev/null 2>&1 || useradd --system --create-home --shell /usr/sbin/nologin pclink
+  install -d -o pclink -g pclink -m 700 /home/pclink/.ssh
+  echo "restrict,port-forwarding,permitlisten=\"127.0.0.1:11435\",permitopen=\"127.0.0.1:8787\" $PC_KEY" > /home/pclink/.ssh/authorized_keys
+  chown pclink:pclink /home/pclink/.ssh/authorized_keys; chmod 600 /home/pclink/.ssh/authorized_keys
+  /usr/local/bin/node -e 'const fs=require("fs"),f=process.argv[1],c=JSON.parse(fs.readFileSync(f));c.pcAi=c.pcAi||{url:"http://127.0.0.1:11435",model:process.argv[2]};fs.writeFileSync(f,JSON.stringify(c,null,2))' "$DATA/config.json" "${PC_MODEL:-gemma4:12b}"
 fi
 cat > /etc/systemd/system/aldewaniah.service <<UNIT
 [Unit]

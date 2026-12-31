@@ -86,3 +86,4 @@ module.exports = function makeMedia({ store, dir, secret }) {
     },
   };
 };
+module.exports.KEY = KEY;

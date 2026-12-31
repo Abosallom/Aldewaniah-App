@@ -30,9 +30,25 @@ The data folder is `/var/lib/aldewaniah`. Then follow the Windows steps below fr
 - The tunnel: `sudo cloudflared service install <token from the Cloudflare dashboard>`. No port needs opening in Oracle.
 - **Keep a copy elsewhere.** Oracle can take back a free server it finds idle (under 20% processor, network and memory for
   7 days; the assistant's model staying in memory should keep it above that) or change the free limits, as it did in August 2026.
-  Copy `backups/` and `media/` to the home PC every day.
+  Link the home PC (below): it brings home a full copy every hour.
 
-The assistant has no graphics card there, so it uses a small model (`gemma4:e2b`) with short answers.
+The assistant has no graphics card there, so it uses a small model (`gemma4:e2b`) with short answers,
+unless the home PC is linked.
+
+### Link the home PC (strong AI + a second copy of the data)
+The PC calls the server over SSH, so nothing at home is opened to the internet. When the PC is off, the app keeps
+working and the assistant falls back to the small model.
+1. On the PC: install Node.js, Git and Ollama, `ollama pull gemma4:12b`, clone the project, and make a key:
+   `ssh-keygen -t ed25519 -N "" -C home-pc -f %USERPROFILE%\.ssh\aldewaniah`
+2. On the server: `sudo PC_KEY="<contents of aldewaniah.pub>" bash /opt/aldewaniah/server/setup-linux.sh`, then read the copy key:
+   `sudo cat /var/lib/aldewaniah/pc-key` (a secret: it opens all the data).
+3. On the PC, in `AldewaniahCopy` in the user's home folder, create `link.json`:
+   `{ "host": "<server address>", "sshKey": "C:/Users/<name>/.ssh/aldewaniah", "copyKey": "<the copy key>" }`
+4. Run `server\start-pc-link.cmd` at startup (Task Scheduler), and set Windows never to sleep. `last-copy.json` shows the last good copy.
+
+The copy is refreshed every hour, with one database per day kept for 30 days. Things members delete leave it after 30 days.
+**If the cloud server is lost:** `AldewaniahCopy` is a complete data folder. Set `ALDEWANIAH_DATA` to it, add
+`service-account.json`, start `start-windows.cmd`, and point the tunnel at the PC.
 
 ## Set up a Windows PC instead
 1. Install **Node.js** (24 or newer), **Git** and **Ollama**. In a terminal: `ollama pull gemma4:12b` (about 8 GB).

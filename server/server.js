@@ -12,6 +12,7 @@ const makeRules = require('./rules');
 const makeAuth = require('./auth');
 const makeMedia = require('./media');
 const makePush = require('./push');
+const makeCopy = require('./copy');
 
 const DEFAULTS = {
   port: 8787,
@@ -25,6 +26,7 @@ const DEFAULTS = {
   aiTokens: 700,                          // longest answer; lower it on a machine without a graphics card
   aiSeconds: 90,                          // give up after this long
   aiKeep: '30m',                          // how long the model stays in memory; -1 = always
+  pcAi: null,                             // { url, model }: a stronger model on the home PC, used whenever it answers
   oldMedia: 'https://aldewaniah-media.mulhaqdb.workers.dev',
   keepBackups: 14,
 };
@@ -50,6 +52,7 @@ function createApp(options = {}) {
   const rules = makeRules(store);
   const auth = makeAuth({ project: cfg.project, certs: cfg.certs, fetch });
   const media = makeMedia({ store, dir: path.join(dataDir, 'media'), secret: fs.readFileSync(secretFile, 'utf8') });
+  const copy = makeCopy({ store, dataDir });
   const push = makePush({ store, keyFile: path.join(dataDir, 'service-account.json'), site: cfg.site, fetch, log });
   store.listeners.push(push.onEvents);
 
@@ -123,7 +126,25 @@ function createApp(options = {}) {
     emit(c, { conn: c.id });
   }
 
-  // ---------- AI on this PC ----------
+  // ---------- AI: the home PC's strong model when it answers, otherwise the small one here ----------
+  let pcRest = 0;
+  async function ask(url, model, tokens, seconds, keep, messages) {
+    try {
+      const r = await fetch(url + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(seconds * 1000),
+        body: JSON.stringify({ model, stream: false, think: false, keep_alive: keep, options: { num_predict: tokens }, messages }) });
+      if (r.ok) return (((await r.json()).message || {}).content || '').trim();
+      log('ai:', model, r.status, (await r.text()).slice(0, 200));
+    } catch (e) { log('ai:', model, e.message); }
+    return '';
+  }
+  async function askPc(messages) {
+    if (!cfg.pcAi || Date.now() < pcRest) return '';
+    // A sleeping PC can leave the link half open, so knock first instead of making the member wait.
+    const awake = await fetch(cfg.pcAi.url + '/api/version', { signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false);
+    const reply = awake ? await ask(cfg.pcAi.url, cfg.pcAi.model, 700, 40, '30m', messages) : '';
+    if (!reply) pcRest = Date.now() + 60000;
+    return reply;
+  }
   async function chat(req, res) {
     const m = await memberOf(req);
     limit(m.uid, 'ai', 30, 10);
@@ -132,16 +153,11 @@ function createApp(options = {}) {
       .filter((x) => x && ['user', 'assistant'].includes(x.role) && typeof x.content === 'string')
       .slice(-12).map((x) => ({ role: x.role, content: x.content.slice(0, 2000) }));
     if (!history.length) throw fail('invalid-argument', 'no message');
-    let reply = '';
-    try {
-      const r = await fetch(cfg.aiUrl + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(cfg.aiSeconds * 1000),
-        body: JSON.stringify({ model: cfg.aiModel, stream: false, think: false, keep_alive: cfg.aiKeep, options: { num_predict: cfg.aiTokens },
-          messages: [{ role: 'system', content: AI_PROMPT }, ...history] }) });
-      if (r.ok) reply = ((await r.json()).message || {}).content || '';
-      else log('ai:', r.status, (await r.text()).slice(0, 200));
-    } catch (e) { log('ai:', e.message); }
-    if (!reply.trim()) throw fail('unavailable', 'assistant is offline');
-    send(res, 200, { reply: reply.trim() });
+    const asked = [{ role: 'system', content: AI_PROMPT }, ...history];
+    // Together they must finish before the phones and Cloudflare give up, at 100 seconds.
+    const reply = await askPc(asked) || await ask(cfg.aiUrl, cfg.aiModel, cfg.aiTokens, cfg.pcAi ? Math.min(cfg.aiSeconds, 55) : cfg.aiSeconds, cfg.aiKeep, asked);
+    if (!reply) throw fail('unavailable', 'assistant is offline');
+    send(res, 200, { reply });
   }
 
   // ---------- copy photos from Cloudflare (admin, once; safe to repeat) ----------
@@ -240,6 +256,8 @@ function createApp(options = {}) {
       case 'POST /chat': return chat(req, res);
       case 'POST /notify': return send(res, 200, { ok: true });         // older apps ask; the server already did it
       case 'POST /api/import-media': return importMedia(req, res);
+      case 'GET /api/copy': copy.check(req); return send(res, 200, copy.list());
+      case 'GET /api/copy/file': copy.check(req); return copy.serve(res, url.searchParams.get('name') || '');
     }
     if (req.method === 'GET' || req.method === 'HEAD') return site(req, res, p);
     throw fail('not-found');
